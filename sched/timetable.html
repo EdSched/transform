@@ -208,7 +208,7 @@ function mondayOf(iso){ const d=new Date(iso+'T00:00:00'); d.setDate(d.getDate()
 
 async function boot(){
   fillSelect(el('cat'), CATEGORIES.filter(c=>c!=='语言'));
-  fillSelect(el('campus'), ['高马','市谷','线上'], v=>v, v=>v, '全部校区');
+  fillSelect(el('campus'), ['高马','市谷','高马+线上','市谷+线上','线上'], v=>v, v=>v==='线上'?'只看线上':ttCampusLabel(v), '请选择校区');
   COURSES = (await sbGet('sched_course_v','select=*')).filter(c=>!c.deleted_at);
   try{ HOLIDAYS = await sbGet('sched_holidays','select=*&order=start_date'); }catch(e){ HOLIDAYS=[]; }
   ALL_TERMS=[...new Set(COURSES.map(c=>c.term).filter(Boolean))].sort((a,b)=>termSortKey(a)-termSortKey(b));
@@ -301,12 +301,15 @@ function renderDomTags(){
   });
 }
 /* 课表标题 / 封面说明 / 页眉说明：为空且没手动改过时，自动填默认文字 */
+/* 校区筛选：v 可为 '高马' / '高马+线上' / '线上'；空 = 不过滤 */
+function ttCampusOk(c, v){ if(!v) return true; return String(v).split('+').includes(c.campus); }
+function ttCampusLabel(v){ return String(v||'').replace(/\+/g,'＋'); }
 function autoFillTexts(){
   const first=SEL_TERMS.size?[...SEL_TERMS][0]:'';
   const t=el('ttTitle'), c=el('pdfCover'), h=el('pdfHeader');
   if(t && !t.dataset.edited){
     const campus=el('campus')?el('campus').value:'', tplName=(el('tplLabel').value||'').trim();
-    t.value='唯新教育 '+[first,campus,tplName,'课程表'].filter(Boolean).join(' ');
+    t.value='唯新教育 '+[first,ttCampusLabel(campus),tplName,'课程表'].filter(Boolean).join(' ');
   }
   if(c && !c.dataset.edited && !c.value.trim()) c.value=c.getAttribute('placeholder')||'';
   if(h && !h.dataset.edited){
@@ -349,7 +352,7 @@ function baseCourses(){
   return COURSES.filter(c=>{
     if(SEL_TERMS.size && !SEL_TERMS.has(c.term)) return false;
     // 严格按校区筛：线上课 campus='线上'，选高马/市谷时不带出；方式(线上/线下/线上+线下)与此无关
-    if(campus && c.campus!==campus) return false;
+    if(!ttCampusOk(c,campus)) return false;
     if(c.category==='语言') return withLang;
     if(c.category!==cat) return false;
     if(major){
@@ -406,7 +409,7 @@ function refreshLangTags(){
   if(!withLang){ LANG_IDS.clear(); return; }
   if(!SEL_TERMS.size || !el('campus').value){ box.innerHTML='<span class="muted">请先选「期」和「校区」</span>'; return; }
   const campus=el('campus').value;
-  let cand=COURSES.filter(c=>/语言|語学|日语|日語|英语|英語/.test((c.category||'')+(c.name||'')) && SEL_TERMS.has(c.term) && (!campus||c.campus===campus));
+  let cand=COURSES.filter(c=>/语言|語学|日语|日語|英语|英語/.test((c.category||'')+(c.name||'')) && SEL_TERMS.has(c.term) && ttCampusOk(c,campus));
   const seen=new Set(); cand=cand.filter(c=>{ const s=String(c.id); if(seen.has(s))return false; seen.add(s); return true; });
   [...LANG_IDS].forEach(id=>{ if(!seen.has(id)) LANG_IDS.delete(id); });
   fillKindSelect('l_kind', cand);
@@ -644,7 +647,7 @@ function campusTag(c){ return c.mode==='线上'?'线上':(c.campus||''); }
 async function doPrint(){
   if(!EVENTS.length){ toast('先生成课表再打印', false); return; }
   const firstTerm = SEL_TERMS.size ? [...SEL_TERMS][0] : '';
-  const campus = el('campus').value || '';
+  const campus = ttCampusLabel(el('campus').value || '');
   const tplName = (el('tplLabel').value||'').trim();
   const customTitle = (el('ttTitle')?el('ttTitle').value:'').trim();
   const coverTitle = customTitle || [firstTerm, campus, tplName, '课程表'].filter(Boolean).join(' ');
