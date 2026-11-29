@@ -219,7 +219,7 @@ async function boot(){
   el('cat').onchange=()=>{ fillMajors(); SELECTED_IDS.clear(); refreshCourseTags(); };
   el('major').onchange=()=>{ SELECTED_IDS.clear(); refreshCourseTags(); autoFillTexts(); };
   el('lang').onchange=()=>{ refreshLangTags(); gen(); };
-  el('campus').onchange=()=>{ SELECTED_IDS.clear(); LANG_IDS.clear(); refreshCourseTags(); };
+  el('campus').onchange=()=>{ SELECTED_IDS.clear(); LANG_IDS.clear(); refreshCourseTags(); autoFillTexts(); };
   // 专业课列表筛选
   el('c_kind').onchange=refreshCourseTags;
   bindSearch(el('c_q'),refreshCourseTags);
@@ -315,12 +315,18 @@ function renderDomTags(){
 /* 校区筛选：v 可为 '高马' / '高马+线上' / '线上'；空 = 不过滤 */
 function ttCampusOk(c, v){ if(!v) return true; return String(v).split('+').includes(c.campus); }
 function ttCampusLabel(v){ return String(v||'').replace(/\+/g,'＋'); }
+/* 课表标题：唯新教育 · {专业}课程表（{校区}） · {最先选的期}；没选校区不加括号 */
+function ttAutoTitle(){
+  const first=SEL_TERMS.size?[...SEL_TERMS][0]:'';
+  const name=(el('major')&&el('major').value)||TT_DOM||(el('cat')&&el('cat').value)||'';
+  const campus=ttCampusLabel(el('campus')?el('campus').value:'');
+  return ['唯新教育',name+'课程表'+(campus?'（'+campus+'）':''),first].filter(Boolean).join(' · ');
+}
 function autoFillTexts(){
   const first=SEL_TERMS.size?[...SEL_TERMS][0]:'';
   const t=el('ttTitle'), c=el('pdfCover'), h=el('pdfHeader');
   if(t && !t.dataset.edited){
-    const campus=el('campus')?el('campus').value:'', tplName=(el('tplLabel').value||'').trim();
-    t.value='唯新教育 '+[first,ttCampusLabel(campus),tplName,'课程表'].filter(Boolean).join(' ');
+    t.value=ttAutoTitle();
   }
   if(c && !c.dataset.edited && !c.value.trim()) c.value=c.getAttribute('placeholder')||'';
   if(h && !h.dataset.edited){
@@ -665,7 +671,7 @@ async function doPrint(){
   const campus = ttCampusLabel(el('campus').value || '');
   const tplName = (el('tplLabel').value||'').trim();
   const customTitle = (el('ttTitle')?el('ttTitle').value:'').trim();
-  const coverTitle = customTitle || [firstTerm, campus, tplName, '课程表'].filter(Boolean).join(' ');
+  const coverTitle = customTitle || ttAutoTitle();
   const subMeta = SEL_TERMS.size>1 ? ('含 '+[...SEL_TERMS].join('、')) : '唯新教育';
   const coverText = (el('pdfCover')?el('pdfCover').value:'').trim();
   // 封面课程颜色图例
