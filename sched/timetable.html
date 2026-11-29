@@ -95,7 +95,7 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
       <div class="field" style="flex-basis:100%"><label>期（可多选）</label><div id="termTags" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>
       <div class="field" style="display:none"><label>类别</label><select id="cat"></select></div>
       <div class="field"><label>专业</label><select id="major"></select></div>
-      <div class="field"><label>是否含语言课</label><select id="lang"><option value="1">含语言课</option><option value="0">不含</option></select></div>
+      <div class="field" id="langField"><label>是否含语言课</label><select id="lang"><option value="1">含语言课</option><option value="0">不含</option></select></div>
       <div class="field"><label>校区（可选）</label><select id="campus"></select></div>
       <div class="field"><label>&nbsp;</label><button id="go">生成课表</button></div>
       <div class="field"><label>&nbsp;</label><button class="ghost" id="print">生成PDF预览</button></div>
@@ -207,7 +207,7 @@ function dowClass(iso){ const w=dowIdx(iso); return w===6?'sat':w===0?'sun':''; 
 function mondayOf(iso){ const d=new Date(iso+'T00:00:00'); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
 async function boot(){
-  fillSelect(el('cat'), CATEGORIES.filter(c=>c!=='语言'));
+  fillSelect(el('cat'), CATEGORIES);
   fillSelect(el('campus'), ['高马','市谷','线上'], v=>v, v=>v, '全部校区');
   COURSES = (await sbGet('sched_course_v','select=*')).filter(c=>!c.deleted_at);
   try{ HOLIDAYS = await sbGet('sched_holidays','select=*&order=start_date'); }catch(e){ HOLIDAYS=[]; }
@@ -217,7 +217,7 @@ async function boot(){
   fillSelect(el('x_campus'), ['高马','市谷','线上'], v=>v, v=>v, '选择校区');
   fillSelect(el('x_cat'), CATEGORIES, v=>v, v=>v, '全部类别');
   el('cat').onchange=()=>{ fillMajors(); SELECTED_IDS.clear(); refreshCourseTags(); };
-  el('major').onchange=()=>{ SELECTED_IDS.clear(); refreshCourseTags(); };
+  el('major').onchange=()=>{ SELECTED_IDS.clear(); refreshCourseTags(); autoFillTexts(); };
   el('lang').onchange=()=>{ refreshLangTags(); gen(); };
   el('campus').onchange=()=>{ SELECTED_IDS.clear(); LANG_IDS.clear(); refreshCourseTags(); };
   // 专业课列表筛选
@@ -279,8 +279,19 @@ function gen(){
   buildColorMap();
   render();
 }
+/* 语言领域：类别=语言，专业=日语/英语（按 langType），主列表直接列语言课；「是否含语言课」和语言课小区隐藏 */
+const LANG_RE=/语言|語学|日语|日語|英语|英語/;
+function isLangDom(){ return el('cat').value==='语言'; }
+function applyLangDom(){
+  const on=isLangDom();
+  const f=el('langField'); if(f) f.style.display=on?'none':'';
+  if(on){ LANG_IDS.clear(); const w=el('langWrap'); if(w) w.style.display='none'; }
+  else if(el('langWrap')) refreshLangTags();
+}
 function fillMajors(){
   const cat=el('cat').value;
+  if(cat==='语言'){ fillSelect(el('major'), ['日语','英语'], v=>v, v=>v, '全部专业'); applyLangDom(); return; }
+  applyLangDom();
   let majors=[...new Set(COURSES.filter(c=>c.category===cat && c.major).map(c=>c.major))].sort();
   // 若该领域下有社会人文组的任一子专业，则提供「社会人文」组选项（一次选中三个子专业）
   const hasShakaiGroup=majors.some(m=>['社会学','新闻传播学','新聞传播学','社会福祉学','社会人文'].includes(m));
@@ -296,7 +307,7 @@ function renderDomTags(){
   box.querySelectorAll('.domtag').forEach(b=>b.onclick=()=>{
     const d=b.dataset.d; if(d===TT_DOM) return;
     TT_DOM=d; SEL_TERMS.clear(); TERM_ALL=false;
-    if(d!=='语言'){ el('cat').value=d; fillMajors(); }   // 语言课另有「是否含语言课」，类别仍是原来的领域
+    el('cat').value=d; fillMajors();   // 语言领域：类别=语言，专业=日语/英语
     renderTermTags(); SELECTED_IDS.clear(); refreshCourseTags(); refreshExtraList(); if(SHARE) gen();
   });
 }
@@ -350,6 +361,10 @@ function baseCourses(){
     if(SEL_TERMS.size && !SEL_TERMS.has(c.term)) return false;
     // 严格按校区筛：线上课 campus='线上'，选高马/市谷时不带出；方式(线上/线下/线上+线下)与此无关
     if(campus && c.campus!==campus) return false;
+    if(cat==='语言'){   // 语言领域：主列表就是语言课，专业=语种
+      if(!LANG_RE.test((c.category||'')+(c.name||''))) return false;
+      return !major || langType(c)===major;
+    }
     if(c.category==='语言') return withLang;
     if(c.category!==cat) return false;
     if(major){
@@ -381,7 +396,7 @@ function refreshCourseTags(){
     box.innerHTML='<span class="muted">请先选择「期」和「校区」，再勾选课程</span>';
     return;
   }
-  let cand=baseCourses().filter(c=>c.category!=='语言');
+  let cand=baseCourses().filter(c=>isLangDom() || c.category!=='语言');
   const seen=new Set(); cand=cand.filter(c=>{ const s=String(c.id); if(seen.has(s))return false; seen.add(s); return true; });
   [...SELECTED_IDS].forEach(id=>{ if(!seen.has(id)) SELECTED_IDS.delete(id); });
   fillKindSelect('c_kind', cand);
@@ -401,7 +416,7 @@ function refreshCourseTags(){
 /* 语言课：列表式，语种+班级性质下拉+搜索，可全选当前结果 */
 function refreshLangTags(){
   const wrap=el('langWrap'), box=el('langTags');
-  const withLang=el('lang').value==='1';
+  const withLang=el('lang').value==='1' && !isLangDom();
   wrap.style.display = withLang ? '' : 'none';
   if(!withLang){ LANG_IDS.clear(); return; }
   if(!SEL_TERMS.size || !el('campus').value){ box.innerHTML='<span class="muted">请先选「期」和「校区」</span>'; return; }
@@ -462,7 +477,7 @@ function selectedCourses(){
   let base=baseCourses(), out=[];
   // 只包含明确勾选的课；不勾=不选（配合“全选当前结果”按钮）
   base.forEach(c=>{
-    if(c.category==='语言'){ if(LANG_IDS.has(String(c.id))) out.push(c); }
+    if(c.category==='语言' && !isLangDom()){ if(LANG_IDS.has(String(c.id))) out.push(c); }
     else { if(SELECTED_IDS.has(String(c.id))) out.push(c); }
   });
   EXTRA_IDS.forEach(id=>{ const c=COURSES.find(x=>String(x.id)===id); if(c && !out.includes(c)) out.push(c); });
@@ -566,7 +581,7 @@ function applyTemplate(t){
   el('cat').value=t.category||''; el('campus').value=t.campus||'';
   TT_DOM=el('cat').value||''; renderTermTags();
   el('lang').value=t.with_lang?'1':'0';
-  fillMajors(); el('major').value=t.major||'';
+  fillMajors(); el('major').value=t.major||''; applyLangDom();
   // 旧模板里存的是排课旧的数字课程号，换算成管理端课程 id
   const _L={}; COURSES.forEach(c=>{ if(c.legacy_sched_id!=null) _L[String(c.legacy_sched_id)]=String(c.id); });
   const _mapId=x=>_L[String(x)]||String(x);
