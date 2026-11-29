@@ -415,7 +415,7 @@ function renderCourseCleanupPage(mc){
 
   mc.innerHTML=`
   <div class="page-header">
-    <div class="section-title">课程清理</div>
+    <div class="section-title">课程统合</div>
     <div style="display:flex;gap:8px;align-items:center">
       <button class="btn btn-outline btn-sm" onclick="cleanupSelectAllFiltered()">☑ 全选当前筛选</button>
       <button class="btn btn-outline btn-sm" onclick="cleanupClearSelection()">清空选择</button>
@@ -3110,7 +3110,7 @@ async function pcpConfirm(){
     switchPage('courses');
     courseConfirmOpen({title:`已整期复制 ${newCourses.length} 门课，请核对`,onEdit:openAddCourseModal,items:items.map(it=>({course:cachedCourses.find(c=>c.id===it.course.id)||it.course,dates:it.dates}))});
   }catch(e){
-    alert('操作失败：'+e.message+'\n（可能已建了一部分课，请到课程清理页检查）');
+    alert('操作失败：'+e.message+'\n（可能已建了一部分课，请到课程统合页检查）');
     btn.textContent='重试';btn.disabled=false;
   }
 }
@@ -4998,7 +4998,7 @@ async function hwSaveToTemplate(sessionId){
       const pick=prompt(`没有找到与课程「${cname}」同名的模板。\n请输入要写入的模板名称（需与列表中的模板名完全一致）：`,cname);
       if(!pick)return;
       tpl=(cachedTemplates||[]).find(t=>(t.name||'').trim()===pick.trim());
-      if(!tpl){alert('未找到该模板，请先在课程清理中「存为模板」');return}
+      if(!tpl){alert('未找到该模板，请先在课程统合中「存为模板」');return}
     }else if(cands.length>1){
       const pick=prompt(`有 ${cands.length} 个同名模板，请输入要写入的序号（1-${cands.length}）：\n`+cands.map((t,i)=>`${i+1}. ${t.name}（${(t.detail_rows||[]).length}回，创建于 ${(t.created_at||'').slice(0,10)}）`).join('\n'),'1');
       const idx=parseInt(pick)-1;
