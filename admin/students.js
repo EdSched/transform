@@ -1520,7 +1520,7 @@ function openAdmissionEntry(data){
   const subjMap={shakai:'shakai',shinpan:'shinpan',fukushi:'fukushi',keizai:'keizai',keiei:'keiei',kyouiku:'kyoiku'};
   const guessSubj=subjMap[data.major]||'other';
   let ov=document.getElementById('admissionEntryOverlay');
-  if(!ov){ ov=document.createElement('div'); ov.id='admissionEntryOverlay'; ov.style.cssText='position:fixed;inset:0;z-index:970;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center'; document.body.appendChild(ov); }
+  if(!ov){ ov=document.createElement('div'); ov.id='admissionEntryOverlay'; ov.style.cssText='position:fixed;inset:0;z-index:1010;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center'; document.body.appendChild(ov); }
   ov.style.display='flex';
   ov.innerHTML=`
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:22px 26px;width:min(520px,94vw);max-height:88vh;overflow:auto">
@@ -1684,7 +1684,7 @@ let amrRev = {};    // `${sid}|${ym}` -> monthly_reviews row
 async function openMonthlyReport(sid, sname){
   if(!amrYearMonth){ const d=new Date(); amrYearMonth = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
   let ov=document.getElementById('amrOverlay');
-  if(!ov){ ov=document.createElement('div'); ov.id='amrOverlay'; ov.style.cssText='position:fixed;inset:0;z-index:975;background:rgba(0,0,0,.4);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px'; document.body.appendChild(ov); }
+  if(!ov){ ov=document.createElement('div'); ov.id='amrOverlay'; ov.style.cssText='position:fixed;inset:0;z-index:1010;background:rgba(0,0,0,.4);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px'; document.body.appendChild(ov); }
   ov.style.display='flex';
   ov.innerHTML=`<div style="background:var(--surface);border-radius:8px;padding:20px 24px;width:min(720px,96vw);margin:auto">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">

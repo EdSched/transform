@@ -691,25 +691,15 @@ function attShowSummary(){
     else if(st==='leave') groups.leave.push(s.name);
     else groups.absent.push(s.name);
   });
-  const line=(label,arr)=>`${label}（${arr.length}）：${arr.join('、')||'—'}`;
-  const text=[
-    title,
-    line('线下出席',groups.present_off),
-    line('线上出席',groups.present_on),
-    line('迟到',groups.late),
-    line('请假',groups.leave),
-    line('缺席',groups.absent),
-  ].join('\n');
   let ov=document.getElementById('attSummaryOverlay');
-  if(!ov){ ov=document.createElement('div'); ov.id='attSummaryOverlay'; ov.style.cssText='position:fixed;inset:0;z-index:990;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px'; document.body.appendChild(ov); }
+  if(!ov){ ov=document.createElement('div'); ov.id='attSummaryOverlay'; ov.onclick=function(e){ if(e.target===ov) ov.style.display='none'; }; ov.style.cssText='position:fixed;inset:0;z-index:1020;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px'; document.body.appendChild(ov); }
   ov.style.display='flex';
   ov.innerHTML=`<div style="background:#fff;border-radius:8px;padding:20px;max-width:520px;width:100%;max-height:82vh;overflow:auto">
     <div style="font-family:'Noto Serif SC',serif;font-size:15px;font-weight:600;margin-bottom:4px">${title}</div>
     <div style="font-size:11px;color:#999;margin-bottom:12px">📸 可截图对照记录</div>
     ${[['线下出席',groups.present_off,'#2a9e6a'],['线上出席',groups.present_on,'#2a6aad'],['迟到',groups.late,'#b8860b'],['请假',groups.leave,'#999'],['缺席',groups.absent,'#b03a2e']].map(([l,arr,c])=>`
       <div style="margin-bottom:10px"><div style="font-size:12px;font-weight:600;color:${c};margin-bottom:3px">${l}（${arr.length}人）</div><div style="font-size:13px;line-height:1.9;color:#333">${arr.join('、')||'—'}</div></div>`).join('')}
-    <div style="display:flex;gap:8px;margin-top:14px">
-      <button onclick="navigator.clipboard.writeText(${JSON.stringify(text)}).then(()=>{this.textContent='✓已复制';setTimeout(()=>this.textContent='📋复制文本',1500)})" style="font-size:12px;padding:7px 14px;border:1px solid var(--border);border-radius:5px;background:var(--bg);cursor:pointer;font-family:inherit">📋复制文本</button>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
       <button onclick="document.getElementById('attSummaryOverlay').style.display='none'" style="font-size:12px;padding:7px 14px;border:none;border-radius:5px;background:var(--accent,#b8953a);color:#fff;cursor:pointer;font-family:inherit">关闭</button>
     </div>
   </div>`;
