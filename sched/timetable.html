@@ -113,7 +113,7 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
     </div>
     <div class="row" style="margin-top:8px">
       <div class="field" style="flex:1;min-width:280px"><label>封面说明（每行一条，可自由换行）</label><textarea id="pdfCover" rows="4" placeholder="上课顺序和具体时间有调整的可能性，若有变动，将会在班级群内通知，一切以群内通知为准。&#10;校内考系列课程届时会根据同学实际出愿情况详细安排。&#10;定期面谈、升学规划、出愿材料指导、研究计划书修改等，均为班主任预约制1对1辅导，不显示在课表内。" style="width:100%;font-size:12px;line-height:1.7"></textarea></div>
-      <div class="field" style="flex:1;min-width:220px"><label>页眉说明（每页顶部，选填）</label><textarea id="pdfHeader" rows="4" placeholder="如：唯新教育 · 社会人文课程表 · 2026年10月期" style="width:100%;font-size:12px;line-height:1.7"></textarea></div>
+      <div class="field" style="flex:1;min-width:220px"><label>页眉说明（每页顶部，选填）</label><textarea id="pdfHeader" rows="4" placeholder="自己写（显示在每页右上角），不写就留空" style="width:100%;font-size:12px;line-height:1.7"></textarea></div>
     </div>
     <div class="row" style="margin-top:8px">
       <div class="field" style="flex:1;min-width:280px"><label>单回调整说明（每页底部，选填；课程表格子按固定规律排，临时调整的单回在这里说明）　<button class="ghost sm" type="button" id="adjGen">自动生成</button> <span class="muted" id="adjNote" style="font-size:12px"></span></label><textarea id="pdfAdjust" rows="4" placeholder="点「自动生成」会按所选课程的单回列出改日期 / 改时间 / 新增 / 教室变动，可再手动修改" style="width:100%;font-size:12px;line-height:1.6"></textarea></div>
@@ -323,16 +323,11 @@ function ttAutoTitle(){
   return ['唯新教育',name+'课程表'+(campus?'（'+campus+'）':''),first].filter(Boolean).join(' · ');
 }
 function autoFillTexts(){
-  const first=SEL_TERMS.size?[...SEL_TERMS][0]:'';
-  const t=el('ttTitle'), c=el('pdfCover'), h=el('pdfHeader');
+  const t=el('ttTitle'), c=el('pdfCover');
   if(t && !t.dataset.edited){
     t.value=ttAutoTitle();
   }
   if(c && !c.dataset.edited && !c.value.trim()) c.value=c.getAttribute('placeholder')||'';
-  if(h && !h.dataset.edited){
-    const name=(el('major')&&el('major').value)||TT_DOM||(el('cat')&&el('cat').value)||'';
-    h.value=['唯新教育',name+'课程表',first].filter(Boolean).join(' · ');
-  }
 }
 function renderTermTags(){
   renderDomTags();
@@ -667,9 +662,6 @@ function evOffHtml(e, mini){
 function campusTag(c){ return c.mode==='线上'?'线上':(c.campus||''); }
 async function doPrint(){
   if(!EVENTS.length){ toast('先生成课表再打印', false); return; }
-  const firstTerm = SEL_TERMS.size ? [...SEL_TERMS][0] : '';
-  const campus = ttCampusLabel(el('campus').value || '');
-  const tplName = (el('tplLabel').value||'').trim();
   const customTitle = (el('ttTitle')?el('ttTitle').value:'').trim();
   const coverTitle = customTitle || ttAutoTitle();
   const subMeta = SEL_TERMS.size>1 ? ('含 '+[...SEL_TERMS].join('、')) : '唯新教育';
@@ -770,7 +762,7 @@ const coverFile = coverMap[coverVal] || 'back.jpg';
         '</div>'+
       '</div>'+
     '</div>';
-  const headTitle = customTitle || [campus, firstTerm, tplName, '课程日历'].filter(Boolean).join(' ');
+  const headTitle = customTitle || ttAutoTitle();
   function pageHead(){
     return '<div class="phead"><div class="ph-title">'+esc(headTitle)+'</div>'+
       (headerText?'<div class="ph-note">'+esc(headerText)+'</div>':'')+'</div>';
