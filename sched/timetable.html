@@ -239,6 +239,8 @@ async function boot(){
   el('go').onclick=gen; el('print').onclick=doPrint;
   if(el('ttLimit')) el('ttLimit').onchange=()=>{ document.querySelectorAll('.ttRange').forEach(x=>x.classList.toggle('hidden', el('ttLimit').value!=='1')); };
   el('adjGen').onclick=genAdjust;
+  ['ttTitle','pdfCover','pdfHeader'].forEach(id=>{ const x=el(id); if(x) x.addEventListener('input',()=>{ x.dataset.edited='1'; }); });
+  ['major','campus'].forEach(id=>el(id).addEventListener('change',autoFillTexts));
   el('tplSave').onclick=saveTpl; el('tplDel').onclick=delTpl; el('tpl').onchange=loadTpl;
   await fillTplSelect();
   fillMajors(); fillXMajors(); refreshCourseTags(); refreshExtraList();
@@ -285,7 +287,7 @@ function fillMajors(){
   if(hasShakaiGroup && !majors.includes('社会人文')) majors=['社会人文',...majors];
   fillSelect(el('major'), majors, v=>v, v=>v, majors.length?'全部专业':'（无专业细分）');
 }
-/* 领域 → 期数：先选领域，才列出这个领域下有课的期数；默认只列显示窗口里（当前期和下一期、正在进行的）的期，「显示更早的期」打开才列更早的。
+/* 领域 → 期数：先选领域，才列出这个领域下有课的期数；默认只列显示窗口里（当前期和下一期、正在进行的）的期，「显示更多期」打开才列其他的期。
    按类型分几行（季度期 / 春夏·秋冬期 / 月 / 其他旧写法），每行按时间先后排；已选中的期一直显示 */
 let TT_DOM='', TERM_ALL=false;
 function renderDomTags(){
@@ -297,6 +299,20 @@ function renderDomTags(){
     if(d!=='语言'){ el('cat').value=d; fillMajors(); }   // 语言课另有「是否含语言课」，类别仍是原来的领域
     renderTermTags(); SELECTED_IDS.clear(); refreshCourseTags(); refreshExtraList(); if(SHARE) gen();
   });
+}
+/* 课表标题 / 封面说明 / 页眉说明：为空且没手动改过时，自动填默认文字 */
+function autoFillTexts(){
+  const first=SEL_TERMS.size?[...SEL_TERMS][0]:'';
+  const t=el('ttTitle'), c=el('pdfCover'), h=el('pdfHeader');
+  if(t && !t.dataset.edited){
+    const campus=el('campus')?el('campus').value:'', tplName=(el('tplLabel').value||'').trim();
+    t.value='唯新教育 '+[first,campus,tplName,'课程表'].filter(Boolean).join(' ');
+  }
+  if(c && !c.dataset.edited && !c.value.trim()) c.value=c.getAttribute('placeholder')||'';
+  if(h && !h.dataset.edited){
+    const name=(el('major')&&el('major').value)||TT_DOM||(el('cat')&&el('cat').value)||'';
+    h.value=['唯新教育',name+'课程表',first].filter(Boolean).join(' · ');
+  }
 }
 function renderTermTags(){
   renderDomTags();
@@ -311,8 +327,9 @@ function renderTermTags(){
   let html=termGroups(shownT).map(g=>`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="muted" style="min-width:150px;font-size:12px">${esc(g.title)}</span>${g.list.map(btn).join('')}</div>`).join('');
   if(!html) html='<span class="muted">这个领域在当前期和下一期里没有课</span>';
   const hiddenN=allT.length-shownT.length;
-  if(hiddenN>0||TERM_ALL) html+=`<div><button type="button" class="ghost sm termmore" style="border-style:dashed">${TERM_ALL?'收起，只看当前期和下一期 ▴':'显示更早的期 ▾（'+hiddenN+'）'}</button></div>`;
+  if(hiddenN>0||TERM_ALL) html+=`<div><button type="button" class="ghost sm termmore" style="border-style:dashed">${TERM_ALL?'收起，只看当前期和下一期 ▴':'显示更多期 ▾（'+hiddenN+'）'}</button></div>`;
   box.innerHTML=html;
+  autoFillTexts();
   box.querySelectorAll('.termbtn').forEach(b=>b.onclick=()=>{
     const t=b.dataset.t; if(SEL_TERMS.has(t)) SEL_TERMS.delete(t); else SEL_TERMS.add(t);
     renderTermTags(); SELECTED_IDS.clear(); refreshCourseTags(); refreshExtraList(); if(SHARE) gen();
@@ -555,12 +572,13 @@ function applyTemplate(t){
   const _mapId=x=>_L[String(x)]||String(x);
   SELECTED_IDS=new Set(JSON.parse(t.course_ids||'[]').map(_mapId));
   EXTRA_IDS=new Set(JSON.parse(t.extra_ids||'[]').map(_mapId));
-  if(el('pdfCover') && t.cover_text!=null) el('pdfCover').value=t.cover_text;
-  if(el('pdfHeader') && t.header_text!=null) el('pdfHeader').value=t.header_text;
+  [['pdfCover',t.cover_text],['pdfHeader',t.header_text]].forEach(([id,v])=>{ const x=el(id); if(!x) return;
+    if(v!=null){ x.value=v; x.dataset.edited='1'; } else { delete x.dataset.edited; x.value=''; } });
   if(el('pdfAdjust')) el('pdfAdjust').value=t.adjust_text||'';
   if(el('ttCover') && t.cover_img) el('ttCover').value=t.cover_img;
   if(el('ttLegend') && t.show_legend!=null) el('ttLegend').value=t.show_legend?'1':'0';
-  if(el('ttTitle') && t.custom_title!=null) el('ttTitle').value=t.custom_title;
+  if(el('ttTitle')){ if(t.custom_title!=null){ el('ttTitle').value=t.custom_title; el('ttTitle').dataset.edited='1'; } else delete el('ttTitle').dataset.edited; }
+  autoFillTexts();
   refreshCourseTags(); refreshExtraList(); gen();
 }
 async function delTpl(){
