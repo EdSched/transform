@@ -228,7 +228,7 @@ function serPickRefresh(){
 function serPickUse(cid){
   const c=cachedCourses.find(x=>x.id===cid); if(!c) return;
   const started=serStarted(c);
-  if(started&&SER.id){ alert('这个系列已经存在，已经开课的课不能再加进来（会要重排日期）。请先在课程清理页把它们整理成新的系列'); return; }
+  if(started&&SER.id){ alert('这个系列已经存在，已经开课的课不能再加进来（会要重排日期）。请先在课程统合页把它们整理成新的系列'); return; }
   if((started||SER.markOnly)&&SER.members.some(m=>!m.cid)){ alert('列表里有新建的课，不能和已经开课的课放在同一个系列里。请先把新建的课移除'); return; }
   const prev=SER.members[SER.members.length-1];
   SER.members.push({ key:'m'+(SER.seq++), cid:c.id, name:c.name||'', teacher:c.teacher||'', total:c.total_sessions||5, cur:serActive(c.id).length, tr:SER.mode==='split'?(c.time_range||serNextTr(prev&&prev.tr)):(SER.mode==='mixed'?(c.time_range||''):'') });

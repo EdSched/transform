@@ -148,7 +148,7 @@ function attKindChips(){
 }
 function renderAttendancePage(mc){
   if(attKind==='vip'){
-    mc.innerHTML=`<div class="page-header"><div class="section-title">出席・作业</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${attKindChips()}</div></div><div id="att_vip_box"></div>`;
+    mc.innerHTML=`<div class="page-header"><div class="section-title">出席・作业・VIP</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${attKindChips()}</div></div><div id="att_vip_box"></div>`;
     vlMount(document.getElementById('att_vip_box'),{
       requireStudent:true,
       students:()=>(cachedStudents||[]).filter(s=>scopeStudent(s)&&sourceAllowed(s,mgrSources()))   // 只看管理范围内的学生（含来源限制）
@@ -190,7 +190,7 @@ function renderAttendancePage(mc){
 
   mc.innerHTML=`
   <div class="page-header">
-    <div class="section-title">出席・作业</div>
+    <div class="section-title">出席・作业・VIP</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       ${attKindChips()}
       <div style="display:flex;gap:0;border:1px solid var(--border);border-radius:3px;overflow:hidden">
