@@ -990,10 +990,13 @@ function raFlashRow(id) {
 }
 
 let raModalCb = null;
-function raShowModal(title, body, cb) {
+// okLabel：确认按钮文字（不传 = 红色「削除」，用于删除类操作；传了就是普通蓝色按钮，用于改名、合并等非删除操作）
+function raShowModal(title, body, cb, okLabel) {
   document.getElementById('modal-title').textContent = title;
   document.getElementById('modal-body').textContent = body;
-  document.getElementById('modal-confirm-btn').onclick = () => { raCloseModal(); cb(); };
+  const ok = document.getElementById('modal-confirm-btn');
+  ok.textContent = okLabel || '削除'; ok.className = okLabel ? 'btn btn-primary' : 'btn btn-danger';
+  ok.onclick = () => { raCloseModal(); cb(); };
   document.getElementById('confirm-modal').classList.add('show');
 }
 function raCloseModal() { document.getElementById('confirm-modal').classList.remove('show'); }
@@ -1769,8 +1772,8 @@ function raListRows() {
 
 // ─── 数据管理：筛选 chips + 统计条 + 按学校汇总（大学院 / 学部共用，kind = 'grad' | 'ug'）──────────
 const raRm = {
-  grad: { dom: '', maj: '', era: '', year: '', months: [], view: 'list', open: {}, dup: false, sch: false, schPick: {}, keep: {}, posterIds: null },
-  ug:   { dom: '', maj: '', era: '', year: '', months: [], view: 'list', open: {}, dup: false, sch: false, schPick: {}, keep: {}, posterIds: null, track: '', pyear: '', method: '' },
+  grad: { dom: '', maj: '', era: '', year: '', months: [], view: 'list', open: {}, dup: false, sch: false, schPick: {}, nm: '', keep: {}, posterIds: null },
+  ug:   { dom: '', maj: '', era: '', year: '', months: [], view: 'list', open: {}, dup: false, sch: false, schPick: {}, nm: '', keep: {}, posterIds: null, track: '', pyear: '', method: '' },
 };
 const RA_RM_ERAS = [['new', '2026–2027'], ['hist', '2022–2025']];
 function raRmData(kind) { return kind === 'ug' ? raUgAllData : raAllData; }
@@ -1787,6 +1790,7 @@ function raRmYM(r) {
 function raRmMatch(kind, r) {
   const f = raRm[kind];
   if (f.dom && raRmRecDomain(kind, r) !== f.dom) return false;
+  if (f.nm) { const nm = String(r.student || '').trim(); if (f.nm === 'blank' ? !!nm : (r.student_id || !nm || raArRealName(nm))) return false; }   // 只看缩写名 / 没填学生名
   if (f.maj && raRmFilterKey(r) !== f.maj) return false;
   if (f.era && r.era !== f.era) return false;
   if (kind === 'ug') {   // 学部：在籍学科 / 合格年份 / 出愿区分
@@ -2230,14 +2234,14 @@ function raSchSummary(g, target) {
 function raSchUnifyAsk(kind, sig) {
   const g = raSchGroups(kind).find(x => x.sig === sig); if (!g) return;
   const target = raSchTarget(kind, g);
-  raShowModal('统一校名写法', `把 ${raSchSummary(g, target)}？`, () => raSchApply(kind, [{ g, target }]));
+  raShowModal('统一校名写法', `把 ${raSchSummary(g, target)}？`, () => raSchApply(kind, [{ g, target }]), '统一');
 }
 function raSchUnifyAllAsk(kind) {
   const items = raSchGroups(kind).map(g => ({ g, target: raSchTarget(kind, g) }));
   if (!items.length) return;
   const n = items.reduce((x, it) => x + raSchMoves(it.g, it.target).reduce((y, v) => y + v.rows.length, 0), 0);
   const lines = items.slice(0, 8).map(it => `${it.target}（${raSchMoves(it.g, it.target).map(v => v.name + ' ' + v.rows.length + ' 条').join('、')}）`).join('；');
-  raShowModal('全部按默认统一', `共 ${items.length} 组，将改 ${n} 条记录的校名：${lines}${items.length > 8 ? `……另有 ${items.length - 8} 组` : ''}。确定？`, () => raSchApply(kind, items));
+  raShowModal('全部按默认统一', `共 ${items.length} 组，将改 ${n} 条记录的校名：${lines}${items.length > 8 ? `……另有 ${items.length - 8} 组` : ''}。确定？`, () => raSchApply(kind, items), '统一');
 }
 async function raSchApply(kind, items) {
   if (!raCan('dup')) { raToast('没有权限', false); return; }
@@ -2317,12 +2321,14 @@ function raRmSchoolGroups(rows) {
       .sort((a, b) => b.people - a.people || b.rows.length - a.rows.length || a.name.localeCompare(b.name, 'ja')),
   })).sort((a, b) => b.people - a.people || b.records - a.records || a.name.localeCompare(b.name, 'ja'));
 }
+function raRmNm(kind, v) { const f = raRm[kind]; f.nm = f.nm === v ? '' : v; f.view = 'list'; raRmRerender(kind); }
 function raRmStatsHtml(kind, rows) {
   const st = raRmStats(kind, rows), f = raRm[kind], dl = kind === 'ug' ? '学部' : '研究科';
   const stat = (n, lab) => `<div class="rm-stat"><b>${n}</b><span>${lab}</span></div>`;
   const notes = [];
-  if (st.abbr) notes.push(`另有 ${st.abbr} 条是缩写名，可能重复`);
-  if (st.blank) notes.push(`${st.blank} 条没填学生名`);
+  const nmChip = (v, txt) => `<span class="ra-chip${f.nm === v ? ' on' : ''}" onclick="raRmNm('${kind}','${v}')">${txt}</span>`;
+  if (st.abbr || f.nm === 'abbr') notes.push(nmChip('abbr', `另有 ${st.abbr} 条是缩写名，可能重复`));
+  if (st.blank || f.nm === 'blank') notes.push(nmChip('blank', `${st.blank} 条没填学生名`));
   const tg = (v, lab) => `<span class="ra-chip${f.view === v ? ' on' : ''}" onclick="raRmView('${kind}','${v}')">${lab}</span>`;
   return `<div class="rm-stats">${stat(st.records, '记录数')}${stat(st.people, '合格人数')}${stat(st.schools, '合格校数')}${stat(st.pairs, '学校 × ' + dl)}`
     + (notes.length ? `<span class="rm-sub">${notes.join('；')}</span>` : '')
