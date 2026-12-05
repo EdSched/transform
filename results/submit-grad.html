@@ -72,7 +72,7 @@ main{max-width:640px;margin:2rem auto;padding:0 1.2rem 4rem}
   <div class="card">
     <div class="card-title">🎓 院校信息</div>
     <div class="field"><label>真实姓名<span class="req">*</span></label><input id="f-student" type="text" placeholder="例：张三"><div style="font-size:11px;color:var(--text-secondary);margin-top:4px">真实姓名不会对外公开，请放心填写。</div></div>
-    <div class="field"><label>合格大学<span class="req">*</span></label><input id="f-univ" type="text" placeholder="例：東京大学"></div>
+    <div class="field"><label>合格大学<span class="req">*</span></label><input id="f-univ" type="text" placeholder="例：東京大学"><div id="univ-aligned" style="font-size:11px;color:#2a6a3a;margin-top:3px"></div></div>
     <div class="grid-2">
       <div class="field"><label>研究科<span class="req">*</span></label><input id="f-dept" type="text" placeholder="例：工学系研究科"></div>
       <div class="field"><label>専攻</label><input id="f-spec" type="text" placeholder="例：機械工学専攻"></div>
@@ -145,6 +145,7 @@ main{max-width:640px;margin:2rem auto;padding:0 1.2rem 4rem}
 <div class="toast" id="toast"></div>
 
 <script src="../shared/subject-major-map.js?v=20261227"></script>
+<script src="../shared/school-name.js?v=20261205"></script>
 <script>
 const SUPABASE_URL='https://vwntezfvqbrkeovnseku.supabase.co';
 const SUPABASE_KEY='sb_publishable_cUnCkti5qv1_G4N6Ho5tpw_9pr7pSas';
@@ -222,10 +223,48 @@ function isRealName(n){
   if(/^(某|匿名|不明|未知)/.test(n))return false;
   return true;   // 与管理端 raArRealName 同一套规则
 }
+// ─── 校名对齐：跟库里已有的同一所学校的写法对上，就改成库里的写法（schoolCanonical 在 shared/school-name.js）───
+let univNames=[],univNamesReady=null;
+async function readAllCol(path){
+  const out=[];
+  for(let off=0;off<20000;off+=1000){
+    const rows=await sbRead(path+'&limit=1000&offset='+off);
+    out.push(...rows);
+    if(rows.length<1000)break;
+  }
+  return out;
+}
+function loadUnivNames(){
+  if(!univNamesReady)univNamesReady=(async()=>{
+    try{
+      const a=await readAllCol('admission_results?select=univ&order=id.asc').catch(()=>[]);
+      const b=await readAllCol('admission_schools?select=university&order=id.asc').catch(()=>[]);
+      admNames=[...new Set(b.map(r=>String(r.university||'').trim()).filter(Boolean))];
+      univNames=a.map(r=>r.univ);
+    }catch(e){}
+  })();
+  return univNamesReady;
+}
+let admNames=[];
+async function alignUniv(){
+  const el=document.getElementById('f-univ'),hint=document.getElementById('univ-aligned');
+  const raw=el.value.trim();
+  if(hint)hint.textContent='';
+  if(!raw||typeof schoolCanonical!=='function')return raw;
+  try{
+    await loadUnivNames();
+    const k=schoolKey(raw),a=admNames.filter(n=>schoolKey(n)===k);
+    const al=a.length?(a.indexOf(raw)>=0?raw:schoolCanonical(raw,a)):schoolCanonical(raw,univNames);
+    if(al!==raw){el.value=al;if(hint)hint.textContent='已按库里的写法改为：'+al;return al;}
+  }catch(e){}
+  return raw;
+}
+document.getElementById('f-univ').addEventListener('blur',alignUniv);
+loadUnivNames();
 async function submitForm(){
   const stuName=document.getElementById('f-student').value.trim();
   if(!isRealName(stuName)){showToast('请填写真实姓名',false);return;}
-  const univ=document.getElementById('f-univ').value.trim();
+  const univ=await alignUniv();
   const dept=document.getElementById('f-dept').value.trim();
   const majorVal=document.getElementById('f-major').value;
   const otherTrack=document.getElementById('f-track').value;

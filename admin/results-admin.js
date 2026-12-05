@@ -308,7 +308,7 @@ ${raScopeHint()}
     <div class="form-grid">
       <div class="field">
         <label>大学名 *</label>
-        <input id="f-univ" type="text" placeholder="东京大学" list="univ-list">
+        <input id="f-univ" type="text" placeholder="东京大学" list="univ-list" onblur="raSchoolAlignInput('grad','f-univ')">
         <datalist id="univ-list"></datalist>
       </div>
       <div class="field">
@@ -790,7 +790,7 @@ CREATE POLICY "anon update" ON undergrad_results FOR UPDATE USING (true);</pre>
   <div class="edit-modal-box">
     <div class="edit-modal-title" id="edit-modal-title">編集</div>
     <div class="edit-grid">
-      <div class="field"><label>大学名</label><input id="em-univ" type="text"></div>
+      <div class="field"><label>大学名</label><input id="em-univ" type="text" onblur="raSchoolAlignInput('grad','em-univ')"></div>
       <div class="field"><label>研究科</label><input id="em-dept" type="text"></div>
       <div class="field"><label>専攻</label><input id="em-spec" type="text"></div>
       <div class="field"><label>学生名</label><input id="em-student" type="text">
@@ -1013,7 +1013,7 @@ function raResetForm() {
 async function raSubmitForm(btn, force) {
   if (!raCan('grad') || !raCan('add')) { raToast('没有权限', false); return; }
   if (btn && btn.disabled) return;
-  const univ = document.getElementById('f-univ').value.trim();
+  const univ = await raSchoolAlignInput('grad', 'f-univ');
   const subject = document.getElementById('f-subject').value;
   if (!univ) { raToast('大学名を入力してください', false); return; }
   if (!subject) { raToast('在籍学科を選択してください', false); return; }
@@ -1076,7 +1076,7 @@ async function raSubmitForm(btn, force) {
 
 async function raRefreshUnivList() {
   try {
-    const data = await raFetchAllResults();
+    const data = await raFetchAllResults(); raSchRows.grad = data;
     const univs = [...new Set(data.map(d => d.univ))].sort();
     const dl = document.getElementById('univ-list');
     dl.innerHTML = univs.map(u => `<option value="${u}">`).join('');
@@ -1329,6 +1329,12 @@ function raXlShow(f, v) {
   if (f === 'our_major') return raXlMajorLabel(v);
   return String(v);
 }
+let raXlSchNames = [], raXlSchAdm = [];
+function raXlAlign(univ) {
+  const raw = String(univ == null ? '' : univ).trim(); if (!raw) return univ;
+  const k = schoolKey(raw), a = raXlSchAdm.filter(n => schoolKey(n) === k);
+  return a.length ? (a.indexOf(raw) >= 0 ? raw : schoolCanonical(raw, a)) : schoolCanonical(raw, raXlSchNames);
+}
 function raXlBuildPlan(kind, upRows, existing) {
   const K = RA_XL[kind];
   const mapper = kind === 'ug' ? raUgMapRow : raMapRow;
@@ -1356,6 +1362,7 @@ function raXlBuildPlan(kind, upRows, existing) {
     const m = mapper(row);
     e.majorRaw = m._majorRaw; e.majorErr = m._majorErr; e.extra = (m._jlptHints || []).join('；');
     const rec = {}; Object.keys(m).forEach(k => { if (k[0] !== '_') rec[k] = m[k]; });
+    if (rec.univ) { const al = raXlAlign(rec.univ); if (al !== rec.univ) { e.aligned = rec.univ + ' → ' + al; rec.univ = al; } }
     const id = m._id;
     if (m._errs && m._errs.length) {   // 学部：写法不对（在籍学科 / 出愿区分 / 数字列…）：标红，整行不导入
       e.bad = true; e.fix = true; e.badRaw = m._badRaw || {}; e.reason = m._errs.join('；'); e.view = rec; return e;
@@ -1399,6 +1406,8 @@ async function raXlShowPreview(kind) {
     await raXlLoadMajorRows();
     const existing = kind === 'ug' ? await raUgFetchAll() : await raFetchAllResults();
     const upRows = kind === 'ug' ? raUgUploadRows : raUploadRows;
+    raXlSchNames = existing.map(r => r.univ);
+    const adm = [...await raSchLoadAdm()]; raXlSchAdm = adm;
     raXl.plan[kind] = raXlBuildPlan(kind, upRows, existing);
     raXl.show[kind] = LIST_PAGE;
     raXlRenderPreview(kind);
@@ -1473,7 +1482,8 @@ function raXlRenderPreview(kind) {
       : E(raXlMajorLabel(v.our_major)) + (x.auto && v.our_major ? '（自动）' : '');
     const note = x.status === 'update' ? x.diffs.map(d => `${E(RA_XL_FIELD_LABEL[d.f] || d.f)}：${E(d.old)} → ${E(d.now)}`).join('<br>')
       : x.status === 'skip' ? `<span style="color:#8a2020">${E(x.reason)}</span>` : (x.dup ? `<span style="color:#a05a10">${E(x.hint)}</span>` : E(x.hint));
-    const note2 = x.extra && x.status !== 'skip' ? note + (note ? '<br>' : '') + `<span style="color:#a05a10">${E(x.extra)}</span>` : note;
+    let note2 = x.extra && x.status !== 'skip' ? note + (note ? '<br>' : '') + `<span style="color:#a05a10">${E(x.extra)}</span>` : note;
+    if (x.aligned && x.status !== 'skip') note2 += (note2 ? '<br>' : '') + `<span style="color:#2a6a3a">校名已对齐：${E(x.aligned)}</span>`;
     const head = `<tr${x.bad ? ' style="background:#fbe3e0"' : x.status === 'skip' ? ' style="background:#fdf3f3"' : ''}><td>${x.no}</td><td><span style="font-size:10px;padding:1px 6px;border-radius:2px;background:${st[2]};color:${st[1]}">${st[0]}</span></td>`;
     if (isUg) {
       const cells = UGC.map(c => (x.badRaw && x.badRaw[c[0]] != null) ? `<td style="color:var(--red);font-weight:600">${E(x.badRaw[c[0]] || '（空）')}</td>` : `<td>${E(c[0] === 'track' ? raXlShow('track', v.track) : (v[c[0]] == null ? '' : v[c[0]]))}</td>`).join('');
@@ -1759,8 +1769,8 @@ function raListRows() {
 
 // ─── 数据管理：筛选 chips + 统计条 + 按学校汇总（大学院 / 学部共用，kind = 'grad' | 'ug'）──────────
 const raRm = {
-  grad: { dom: '', maj: '', era: '', year: '', months: [], view: 'list', open: {}, dup: false, keep: {}, posterIds: null },
-  ug:   { dom: '', maj: '', era: '', year: '', months: [], view: 'list', open: {}, dup: false, keep: {}, posterIds: null, track: '', pyear: '', method: '' },
+  grad: { dom: '', maj: '', era: '', year: '', months: [], view: 'list', open: {}, dup: false, sch: false, schPick: {}, keep: {}, posterIds: null },
+  ug:   { dom: '', maj: '', era: '', year: '', months: [], view: 'list', open: {}, dup: false, sch: false, schPick: {}, keep: {}, posterIds: null, track: '', pyear: '', method: '' },
 };
 const RA_RM_ERAS = [['new', '2026–2027'], ['hist', '2022–2025']];
 function raRmData(kind) { return kind === 'ug' ? raUgAllData : raAllData; }
@@ -1828,7 +1838,8 @@ function raRmFiltersHtml(kind) {
   }
   // 疑似重复
   const dn = raDupOpenGroups(kind).length;
-  if (raCan('dup') && (dn || f.dup)) h += row('检查', raRmChip(f.dup, '疑似重复', `raRmToggleDup('${kind}')`, dn).html);
+  const sn = raCan('dup') ? raSchGroups(kind).length : 0;
+  if (raCan('dup') && (dn || f.dup || sn || f.sch)) h += row('检查', (dn || f.dup ? raRmChip(f.dup, '疑似重复', `raRmToggleDup('${kind}')`, dn).html : '') + (sn || f.sch ? raRmChip(f.sch, '校名写法不一致', `raRmToggleSch('${kind}')`, sn).html : ''));
   if (kind === 'ug') {   // 学部：在籍学科 / 年份 / 出愿区分（chips，可叠加）
     const tc = {}, yc2 = {}, mc2 = {};
     all.forEach(r => {
@@ -1940,6 +1951,7 @@ async function raRmToggleDup(kind) {
   if (!raCan('dup')) { raToast('没有权限', false); return; }
   const f = raRm[kind]; f.dup = !f.dup;
   if (f.dup) {
+    f.sch = false;
     try {
       await raArEnsurePhotoMap(kind);
       const ps = await raSbFetch(`pass_posters?result_kind=eq.${kind}&select=result_id`).catch(() => []);
@@ -2125,6 +2137,134 @@ async function raDupMerge(kind, g, keep, opts) {
   }
 }
 
+// ─── 校名写法统一：同一所学校（schoolKey 相同）在库里有不止一种写法（早稻田大学 / 早稲田大学），找出来统一 ───
+// 只看学校名，不看研究科。写法完全不同的（中文简称、俗称、学校改名）认不出来，只能手动改；对照表里没有的字可往 shared/school-name.js 的 SCHOOL_CHAR_MAP 补
+let raSchAdm = null;   // 出愿数据库里的校名（Set）：统一时优先用这个写法
+let raSchRows = { grad: null, ug: null };   // 录入页读过的全部记录（给自动对齐用）
+async function raSchLoadAdm() {
+  if (raSchAdm) return raSchAdm;
+  try { raSchAdm = new Set((await spLoadUnivNames()).map(x => String(x).trim())); } catch (e) { return new Set(); }
+  return raSchAdm;
+}
+// 自动对齐：返回对齐后的校名（对不上 / 读不到数据就原样返回，不拦截）
+async function raSchoolAlign(kind, univ) {
+  const raw = String(univ == null ? '' : univ).trim();
+  if (!raw || typeof schoolCanonical !== 'function') return raw;
+  try {
+    let rows = raRmData(kind);
+    if (!rows || !rows.length) rows = raSchRows[kind] || (raSchRows[kind] = kind === 'ug' ? await raUgFetchAll() : await raFetchAllResults());
+    const adm = [...await raSchLoadAdm()], k = schoolKey(raw);
+    const a = adm.filter(n => schoolKey(n) === k);   // 出愿数据库有同一所学校：以它的写法为准
+    if (a.length) return a.indexOf(raw) >= 0 ? raw : schoolCanonical(raw, a);
+    return schoolCanonical(raw, rows.map(r => r.univ));
+  } catch (e) { return raw; }
+}
+// 表单 / 编辑窗：把输入框里的校名对齐，改了就提示。返回对齐后的校名
+async function raSchoolAlignInput(kind, inputId) {
+  const el = document.getElementById(inputId); if (!el) return '';
+  const raw = el.value.trim(), al = await raSchoolAlign(kind, raw);
+  if (al !== raw) { el.value = al; raToast(`已按库里的写法改为：${al}`); }
+  return al;
+}
+function raSchIgnored(kind) { try { return new Set(JSON.parse(localStorage.getItem('ra-notsame-univ-' + kind) || '[]')); } catch (e) { return new Set(); } }
+function raSchGroups(kind) {
+  const ig = raSchIgnored(kind), by = {};
+  (raRmData(kind) || []).forEach(r => {
+    const u = String(r.univ || '').trim(), k = schoolKey(u); if (!k) return;
+    const b = by[k] = by[k] || {}; (b[u] = b[u] || []).push(r);
+  });
+  const out = [];
+  Object.keys(by).forEach(k => {
+    const vs = Object.keys(by[k]); if (vs.length < 2) return;
+    vs.sort(); const sig = vs.join('|'); if (ig.has(sig)) return;
+    out.push({ sig, variants: vs.map(v => ({ name: v, rows: by[k][v] })) });
+  });
+  const tot = g => g.variants.reduce((n, v) => n + v.rows.length, 0);
+  return out.sort((a, b) => tot(b) - tot(a));
+}
+// 默认写法：跟出愿数据库完全一样的；没有就条数最多的
+function raSchDefault(g) {
+  const adm = raSchAdm || new Set(), inAdm = g.variants.filter(v => adm.has(v.name)), pool = inAdm.length ? inAdm : g.variants;
+  return pool.slice().sort((a, b) => b.rows.length - a.rows.length || (a.name < b.name ? -1 : 1))[0].name;
+}
+function raSchTarget(kind, g) { const p = raRm[kind].schPick[g.sig]; return p && g.variants.some(v => v.name === p) ? p : raSchDefault(g); }
+function raSchPick(kind, sig, name) { raRm[kind].schPick[sig] = name; raRmRerender(kind); }
+function raSchIgnore(kind, sig) {
+  const s = raSchIgnored(kind); s.add(sig);
+  try { localStorage.setItem('ra-notsame-univ-' + kind, JSON.stringify([...s])); } catch (e) { /* 没有本地存储就只在这次有效 */ }
+  raToast('已标记为不是同一所'); raRmRerender(kind);
+}
+async function raRmToggleSch(kind) {
+  if (!raCan('dup')) { raToast('没有权限', false); return; }
+  const f = raRm[kind]; f.sch = !f.sch;
+  if (f.sch) { f.dup = false; await raSchLoadAdm(); }
+  raRmRerender(kind);
+}
+function raSchMoves(g, target) { return g.variants.filter(v => v.name !== target); }
+function raRmSchHtml(kind) {
+  const E = raArEsc, groups = raSchGroups(kind);
+  const note = `<div style="font-size:11px;color:#9a9590;line-height:1.7;margin-bottom:8px">只看学校名（研究科不管）。统一成哪个写法：默认选跟出愿数据库一样的，没有就选条数最多的，可点上面的写法改选。<br>认不出来的：写法完全不同的（中文简称、俗称、学校改名，如東京工業大学 / 東京科学大学），只能在这个列表之外手动改；对照表里没有的字，可往 shared/school-name.js 的 SCHOOL_CHAR_MAP 补。</div>`;
+  if (!groups.length) return note + '<div class="load-state">没有校名写法不一致的记录</div>';
+  let h = note + `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin-bottom:8px;background:#f7f5f0;border:1px solid #e2ded6;border-radius:4px;font-size:12px;position:sticky;top:0;z-index:5">
+    <span style="flex:1;min-width:180px"><b>共 ${groups.length} 组校名写法不一致</b></span>
+    <button class="btn btn-primary" style="padding:4px 12px;font-size:12px" onclick="raSchUnifyAllAsk('${kind}')">全部按默认统一</button></div>`;
+  groups.forEach(g => {
+    const target = raSchTarget(kind, g), sa = E(g.sig), mv = raSchMoves(g, target), n = mv.reduce((x, v) => x + v.rows.length, 0);
+    h += `<div class="rm-school"><div class="rm-school-h" style="cursor:default"><span style="flex:1;font-weight:500">${E(target)}</span><span class="rm-sub">${g.variants.length} 种写法 · ${g.variants.reduce((x, v) => x + v.rows.length, 0)} 条</span>
+      <button class="btn btn-primary" style="padding:3px 10px;font-size:11px" onclick="raSchUnifyAsk('${kind}',this.dataset.s)" data-s="${sa}">统一（改 ${n} 条）</button>
+      <button class="btn btn-secondary" style="padding:3px 10px;font-size:11px" onclick="raSchIgnore('${kind}',this.dataset.s)" data-s="${sa}">不是同一所</button></div>
+      <div class="rm-school-b" style="padding:8px 10px">`;
+    g.variants.forEach(v => {
+      const names = [...new Set(v.rows.map(r => String(r.student || '').trim()).filter(Boolean))], ex = names.slice(0, 4).join('、') + (names.length > 4 ? ` 等 ${names.length} 人` : '');
+      h += `<div style="font-size:12px;padding:2px 0">${E(v.name)}：${v.rows.length} 条${(raSchAdm && raSchAdm.has(v.name)) ? '（出愿数据库的写法）' : ''}<span class="rm-sub" style="margin-left:6px">${E(ex)}</span></div>`;
+    });
+    h += `<div style="margin-top:6px;font-size:11px;color:#6a655d">统一成：</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:3px">`;
+    g.variants.forEach(v => { h += `<span class="ra-chip${v.name === target ? ' on' : ''}" onclick="raSchPick('${kind}',this.dataset.s,this.dataset.v)" data-s="${sa}" data-v="${E(v.name)}">${E(v.name)}</span>`; });
+    h += '</div></div></div>';
+  });
+  return h;
+}
+function raSchSummary(g, target) {
+  return raSchMoves(g, target).map(v => `${v.rows.length} 条『${v.name}』`).join('、') + `改成『${target}』`;
+}
+function raSchUnifyAsk(kind, sig) {
+  const g = raSchGroups(kind).find(x => x.sig === sig); if (!g) return;
+  const target = raSchTarget(kind, g);
+  raShowModal('统一校名写法', `把 ${raSchSummary(g, target)}？`, () => raSchApply(kind, [{ g, target }]));
+}
+function raSchUnifyAllAsk(kind) {
+  const items = raSchGroups(kind).map(g => ({ g, target: raSchTarget(kind, g) }));
+  if (!items.length) return;
+  const n = items.reduce((x, it) => x + raSchMoves(it.g, it.target).reduce((y, v) => y + v.rows.length, 0), 0);
+  const lines = items.slice(0, 8).map(it => `${it.target}（${raSchMoves(it.g, it.target).map(v => v.name + ' ' + v.rows.length + ' 条').join('、')}）`).join('；');
+  raShowModal('全部按默认统一', `共 ${items.length} 组，将改 ${n} 条记录的校名：${lines}${items.length > 8 ? `……另有 ${items.length - 8} 组` : ''}。确定？`, () => raSchApply(kind, items));
+}
+async function raSchApply(kind, items) {
+  if (!raCan('dup')) { raToast('没有权限', false); return; }
+  const table = kind === 'ug' ? 'undergrad_results' : 'admission_results', enc = encodeURIComponent;
+  let okN = 0; const fails = [];
+  for (const it of items) for (const mv of raSchMoves(it.g, it.target)) {
+    const byId = {}; mv.rows.forEach(r => { byId[String(r.id)] = r; });
+    const ids = Object.keys(byId);
+    for (let i = 0; i < ids.length; i += 50) {
+      const part = ids.slice(i, i + 50); let got = null, err = '';
+      try { got = await raWriteChecked(table, `id=in.(${part.map(enc).join(',')})`, 'PATCH', { univ: it.target }); } catch (e) { err = e.message || '写入失败'; }
+      const hit = new Set((got || []).map(x => String(x.id)));
+      part.forEach(id => { if (hit.has(id)) { okN++; byId[id].univ = it.target; } else fails.push({ r: byId[id], why: err || '不在你的管理范围，或记录已不存在' }); });
+    }
+  }
+  try { if (kind === 'ug') await raUgLoadList(); else await raLoadList(); } catch (e) { raRmRerender(kind); }
+  if (!fails.length) { raToast(`已统一 ${okN} 条 ✓`); return; }
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20000;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = `<div style="background:#fff;border-radius:6px;padding:20px 22px;max-width:520px;width:100%;max-height:88vh;overflow:auto;font-size:13px;line-height:1.7;color:#1a1814">
+    <div style="font-weight:600;margin-bottom:6px">统一完成，有 ${fails.length} 条没改成</div><div>已改 <b>${okN}</b> 条。下面这些没写进去：</div>
+    <div style="margin:8px 0;max-height:280px;overflow:auto;font-size:12px;color:#c0392b">${fails.map(f => `<div>${raArEsc(f.r.univ || '')} · ${raArEsc(f.r.student || '—')}（${raArEsc(f.why)}）</div>`).join('')}</div>
+    <div style="text-align:right"><button style="padding:6px 14px;font-size:12px;cursor:pointer;background:#2c4a8a;color:#fff;border:1px solid #2c4a8a;border-radius:3px">关闭</button></div></div>`;
+  ov.querySelector('button').onclick = () => ov.remove();
+  document.body.appendChild(ov);
+}
+
 function raRmNameKey(n) { return String(n || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase(); }
 function raRmSchoolKeyOf(u) {
   const k = typeof schoolKey === 'function' ? schoolKey(u) : String(u || '').normalize('NFKC').replace(/\s+/g, '');
@@ -2240,7 +2380,7 @@ function raRmPaint(kind, rows) {
   if (fe) fe.innerHTML = raRmFiltersHtml(kind);
   const dn = raCan('dup') ? raDupOpenGroups(kind).length : 0;
   if (se) se.innerHTML = (dn && !raRm[kind].dup ? `<div style="font-size:11px;color:#7a4a20;margin:4px 0;cursor:pointer" onclick="raRmToggleDup('${kind}')">有 ${dn} 组疑似重复（点这里查看）</div>` : '') + (rows.length ? raRmStatsHtml(kind, rows) : '');
-  return raRm[kind].view === 'school' && rows.length > 0 && !raRm[kind].dup;
+  return raRm[kind].view === 'school' && rows.length > 0 && !raRm[kind].dup && !raRm[kind].sch;
 }
 
 function raRenderList() {
@@ -2250,6 +2390,7 @@ function raRenderList() {
 
   document.getElementById('result-count').textContent = `${rows.length} 件`;
   document.getElementById('export-btn').textContent = `⬇ 下载 Excel（${rows.length} 条）`;
+  if (raRm.grad.sch) { document.getElementById('list-area').innerHTML = raRmSchHtml('grad'); return; }
   if (raRm.grad.dup) { document.getElementById('list-area').innerHTML = raRmDupHtml('grad', rows); return; }
   if (!rows.length) { document.getElementById('list-area').innerHTML = '<div class="load-state">データが見つかりません</div>'; return; }
   if (summary) { document.getElementById('list-area').innerHTML = raRmSummaryHtml('grad', rows); return; }
@@ -3018,7 +3159,7 @@ function raUgFormHtml(p, edit) {
       <input type="hidden" id="${f('track')}" value="">
       <div id="${f('track-chips')}" style="display:flex;gap:6px;flex-wrap:wrap">${raUgTrackChipsHtml(p, false)}</div>
     </div>
-    <div class="field" style="margin-bottom:12px"><label>学校名${edit ? '' : ' *'}</label><input id="${f('univ')}" type="text" placeholder="早稲田大学"${edit ? '' : ' list="ug-univ-list"'}>${edit ? '' : '<datalist id="ug-univ-list"></datalist>'}<div style="font-size:10px;color:var(--text-muted);margin-top:3px">请用日文写完整的学校名，例：早稲田大学</div></div>
+    <div class="field" style="margin-bottom:12px"><label>学校名${edit ? '' : ' *'}</label><input id="${f('univ')}" type="text" placeholder="早稲田大学" onblur="raSchoolAlignInput('ug','${f('univ')}')"${edit ? '' : ' list="ug-univ-list"'}>${edit ? '' : '<datalist id="ug-univ-list"></datalist>'}<div style="font-size:10px;color:var(--text-muted);margin-top:3px">请用日文写完整的学校名，例：早稲田大学</div></div>
     <div class="field" style="margin-bottom:12px"><label>学部名</label><input id="${f('dept')}" type="text" placeholder="商学部"><div style="font-size:10px;color:var(--text-muted);margin-top:3px">请用日文写，例：商学部</div></div>
     <div class="field" style="margin-bottom:12px"><label>出愿区分</label>
       <select id="${f('method')}" onchange="raUgMethodChanged('${p}')"><option value="">—</option>${RA_UG_METHODS.map(m => `<option value="${m}">${m}</option>`).join('')}</select>
@@ -3217,6 +3358,7 @@ function raUgResetForm() {
 async function raUgSubmitForm(btn, force) {
   if (!raCan('add')) { raToast('没有权限', false); return; }
   if (btn && btn.disabled) return;
+  await raSchoolAlignInput('ug', 'ug-f-univ');
   const rd = raUgFormRead('ug-f', false);
   if (rd.err) { raToast(rd.err, false); return; }
   const row = { ...rd.row, school_type: raUgSchoolType(rd.row.univ), our_major: raArGetMajor('ugf') || null };
@@ -3259,7 +3401,7 @@ async function raUgSubmitForm(btn, force) {
 
 async function raUgRefreshUnivList() {
   try {
-    const data = await raUgFetchAll();
+    const data = await raUgFetchAll(); raSchRows.ug = data;
     const univs = [...new Set(data.map(d => d.univ))].sort();
     document.getElementById('ug-univ-list').innerHTML = univs.map(u => `<option value="${u}">`).join('');
   } catch(e) {}
@@ -3496,6 +3638,7 @@ function raUgRenderList() {
 
   document.getElementById('ug-result-count').textContent = `${rows.length} 件`;
   document.getElementById('ug-export-btn').textContent = `⬇ 下载 Excel（${rows.length} 条）`;
+  if (raRm.ug.sch) { document.getElementById('ug-list-area').innerHTML = raRmSchHtml('ug'); return; }
   if (raRm.ug.dup) { document.getElementById('ug-list-area').innerHTML = raRmDupHtml('ug', rows); return; }
   if (!rows.length) { document.getElementById('ug-list-area').innerHTML = '<div class="load-state">データが見つかりません</div>'; return; }
   if (summary) { document.getElementById('ug-list-area').innerHTML = raRmSummaryHtml('ug', rows); return; }
@@ -3614,6 +3757,7 @@ async function raSaveEdit(btn, force) {
   if (!raCan('grad') || !raCan('edit')) { raToast('没有权限', false); return; }
   if (btn && btn.disabled) return;
   const errEl = document.getElementById('em-err'); errEl.textContent = '';
+  await raSchoolAlignInput('grad', 'em-univ');
   const id = document.getElementById('em-id').value;
   const tierVal = document.getElementById('em-tier').value;
   const jlptScore = document.getElementById('em-jlpt-score').value;
@@ -3710,6 +3854,7 @@ async function raUgSaveEdit(btn, force) {
   if (!raCan('edit')) { raToast('没有权限', false); return; }
   if (btn && btn.disabled) return;
   const errEl = document.getElementById('ug-em-err'); errEl.textContent = '';
+  await raSchoolAlignInput('ug', 'ug-em-univ');
   const id = document.getElementById('ug-em-id').value;
   const rd = raUgFormRead('ug-em', true);
   if (rd.err) { errEl.textContent = rd.err; return; }

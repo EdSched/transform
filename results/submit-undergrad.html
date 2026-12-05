@@ -83,7 +83,7 @@ main{max-width:640px;margin:2rem auto;padding:0 1.2rem 4rem}
         <button type="button" class="track-btn" data-t="other" onclick="setTrack('other')">其他</button>
       </div>
     </div>
-    <div class="field"><label>学校名<span class="req">*</span></label><input id="f-univ" type="text" placeholder="例：早稲田大学"><div class="hint">请用日文写完整的学校名，例：早稲田大学</div></div>
+    <div class="field"><label>学校名<span class="req">*</span></label><input id="f-univ" type="text" placeholder="例：早稲田大学"><div class="hint">请用日文写完整的学校名，例：早稲田大学</div><div id="univ-aligned" style="font-size:11px;color:#2a6a3a;margin-top:3px"></div></div>
     <div class="field"><label>学部名</label><input id="f-dept" type="text" placeholder="例：商学部"><div class="hint">请用日文写，例：商学部</div></div>
     <div class="field">
       <label>出愿区分</label>
@@ -158,6 +158,7 @@ main{max-width:640px;margin:2rem auto;padding:0 1.2rem 4rem}
 </main>
 <div class="toast" id="toast"></div>
 
+<script src="../shared/school-name.js?v=20261205"></script>
 <script>
 const SUPABASE_URL='https://vwntezfvqbrkeovnseku.supabase.co';
 const SUPABASE_KEY='sb_publishable_cUnCkti5qv1_G4N6Ho5tpw_9pr7pSas';
@@ -230,13 +231,51 @@ function isRealName(n){
   if(/^(某|匿名|不明|未知)/.test(n))return false;
   return true;   // 与管理端 raArRealName 同一套规则
 }
+// ─── 校名对齐：跟库里已有的同一所学校的写法对上，就改成库里的写法（schoolCanonical 在 shared/school-name.js）───
+let univNames=[],univNamesReady=null;
+async function readAllCol(path){
+  const out=[];
+  for(let off=0;off<20000;off+=1000){
+    const rows=await sbRead(path+'&limit=1000&offset='+off);
+    out.push(...rows);
+    if(rows.length<1000)break;
+  }
+  return out;
+}
+function loadUnivNames(){
+  if(!univNamesReady)univNamesReady=(async()=>{
+    try{
+      const a=await readAllCol('undergrad_results?select=univ&order=id.asc').catch(()=>[]);
+      const b=await readAllCol('admission_schools?select=university&order=id.asc').catch(()=>[]);
+      admNames=[...new Set(b.map(r=>String(r.university||'').trim()).filter(Boolean))];
+      univNames=a.map(r=>r.univ);
+    }catch(e){}
+  })();
+  return univNamesReady;
+}
+let admNames=[];
+async function alignUniv(){
+  const el=document.getElementById('f-univ'),hint=document.getElementById('univ-aligned');
+  const raw=el.value.trim();
+  if(hint)hint.textContent='';
+  if(!raw||typeof schoolCanonical!=='function')return raw;
+  try{
+    await loadUnivNames();
+    const k=schoolKey(raw),a=admNames.filter(n=>schoolKey(n)===k);
+    const al=a.length?(a.indexOf(raw)>=0?raw:schoolCanonical(raw,a)):schoolCanonical(raw,univNames);
+    if(al!==raw){el.value=al;if(hint)hint.textContent='已按库里的写法改为：'+al;return al;}
+  }catch(e){}
+  return raw;
+}
+document.getElementById('f-univ').addEventListener('blur',alignUniv);
+loadUnivNames();
 async function submitForm(){
   const stuName=document.getElementById('f-student').value.trim();
   if(!isRealName(stuName)){showToast('请填写真实姓名',false);return;}
   const passYear=parseInt(document.getElementById('f-year').value);
   if(!(passYear>=2000&&passYear<=2100)){showToast('请填写合格的年份（4 位数）',false);return;}
   if(!curTrack){showToast('请选择在籍学科',false);return;}
-  const univ=document.getElementById('f-univ').value.trim();
+  const univ=await alignUniv();
   if(!univ){showToast('请填写学校名',false);return;}
   let method=document.getElementById('f-method').value;
   if(method==='其他'){
