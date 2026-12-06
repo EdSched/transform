@@ -633,13 +633,16 @@ function expand(c){
   }
   return out;
 }
-/* 全局假期标记：一天一个（含没课的日子），范围取所选课程的整体日期跨度 */
+/* 全局假期标记：一天一个（含没课的日子），范围取课表画出来的月份 */
 function holidayMarkers(courses){
   if(!HOLIDAYS.length) return [];
   const starts=courses.map(c=>c.start_date).filter(Boolean).sort();
   const ends=courses.map(c=>c.end_date).filter(Boolean).sort();
   if(!starts.length||!ends.length) return [];
-  const lo=starts[0], hi=ends[ends.length-1];
+  // 范围 = 课表实际画出来的月份：最早开始日所在月 1 号 ～ 最晚结束日所在月最后一天
+  const lo=starts[0].slice(0,7)+'-01';
+  const hy=+ends[ends.length-1].slice(0,4), hm=+ends[ends.length-1].slice(5,7);
+  const hi=ends[ends.length-1].slice(0,7)+'-'+String(new Date(hy,hm,0).getDate()).padStart(2,'0');
   // 已有真实上课（含被豁免照常上的课）的日期：这些日子不再显示假期横幅
   const classDates=new Set(EVENTS.filter(ev=>ev.c && !ev.off).map(ev=>ev.date));
   const seen=new Set(), marks=[];
