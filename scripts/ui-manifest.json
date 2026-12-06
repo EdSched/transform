@@ -136,6 +136,14 @@
         { "file": "shared/interview-bank.js", "define": ["ivbExtrasLoad", "ivbExtrasFor"], "call": [{ "in": "ivbGuideForSub", "fn": "ivbExtrasLoad" }], "text": ["老师补充的问题"] }
       ]
     },
-    {"name": "合格实绩：校名写法统一（数据管理排查 + 录入自动对齐）", "checks": [{"file": "shared/school-name.js", "define": ["schoolNameNorm", "schoolKey", "deptKey", "schoolCanonical"]}, {"file": "admin/results-admin.js", "define": ["raSchGroups", "raRmSchHtml", "raSchApply", "raSchoolAlign", "raSchoolAlignInput", "raXlAlign"], "call": [{"in": "raSubmitForm", "fn": "raSchoolAlignInput"}, {"in": "raUgSubmitForm", "fn": "raSchoolAlignInput"}, {"in": "raSaveEdit", "fn": "raSchoolAlignInput"}, {"in": "raUgSaveEdit", "fn": "raSchoolAlignInput"}, {"in": "raXlBuildPlan", "fn": "raXlAlign"}], "text": ["校名写法不一致", "全部按默认统一", "不是同一所"]}, {"file": "results/submit-grad.html", "define": ["alignUniv"], "call": [{"in": "submitForm", "fn": "alignUniv"}], "id": ["univ-aligned"]}, {"file": "results/submit-undergrad.html", "define": ["alignUniv"], "call": [{"in": "submitForm", "fn": "alignUniv"}], "id": ["univ-aligned"]}]}
+    {"name": "合格实绩：校名写法统一（数据管理排查 + 录入自动对齐）", "checks": [{"file": "shared/school-name.js", "define": ["schoolNameNorm", "schoolKey", "deptKey", "schoolCanonical"]}, {"file": "admin/results-admin.js", "define": ["raSchGroups", "raRmSchHtml", "raSchApply", "raSchoolAlign", "raSchoolAlignInput", "raXlAlign"], "call": [{"in": "raSubmitForm", "fn": "raSchoolAlignInput"}, {"in": "raUgSubmitForm", "fn": "raSchoolAlignInput"}, {"in": "raSaveEdit", "fn": "raSchoolAlignInput"}, {"in": "raUgSaveEdit", "fn": "raSchoolAlignInput"}, {"in": "raXlBuildPlan", "fn": "raXlAlign"}], "text": ["校名写法不一致", "全部按默认统一", "不是同一所"]}, {"file": "results/submit-grad.html", "define": ["alignUniv"], "call": [{"in": "submitForm", "fn": "alignUniv"}], "id": ["univ-aligned"]}, {"file": "results/submit-undergrad.html", "define": ["alignUniv"], "call": [{"in": "submitForm", "fn": "alignUniv"}], "id": ["univ-aligned"]}]},
+    {
+      "name": "已开课的课：按当前设定重排今天以后的回次（单门 + 课程统合批量）",
+      "checks": [
+        { "file": "admin/replan.js", "define": ["rpPlan", "rpOrder", "rpOrderRows", "rpFormOpen", "rpBatchOpen", "rpConfirm"], "text": ["单独调整过的回次也一起重排"] },
+        { "file": "admin/index.html", "id": ["ac_replan_btn"], "text": ["replan.js", "按当前设定重排今天以后的回次"] },
+        { "file": "admin/courses.js", "text": ["rpBatchOpen()", "rpFormOpen()", "rpOrderRows(rows,existingMap)"] }
+      ]
+    }
   ]
 }

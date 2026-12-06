@@ -569,6 +569,7 @@
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:6px">
         <div style="font-size:11px;color:var(--text-2)">每回的日期/编号/名称/任课老师均可自由调整（用于休讲、调课等场景）</div>
         <div id="ac_details_btns" style="display:flex;gap:6px">
+          <button type="button" class="btn btn-outline btn-sm" id="ac_replan_btn" style="display:none" onclick="rpFormOpen()" title="只动今天以后的回次，回数、内容、老师、作业不变；先预览再确认">↻ 按当前设定重排今天以后的回次</button>
           <button class="btn btn-outline btn-sm" onclick="acToggleTextMode()">📝 文本编辑</button>
           <button class="btn btn-outline btn-sm" onclick="document.getElementById('ac_paste_area').style.display=document.getElementById('ac_paste_area').style.display==='none'?'block':'none'">📋 从Excel粘贴</button>
         </div>
@@ -859,8 +860,9 @@
 <script src="../shared/session-online.js?v=20270503"></script>
 <script src="../shared/session-room-confirm.js?v=20270503"></script>
 <script src="../shared/course-sessions.js?v=20270429"></script>
-<script src="courses.js?v=20270505"></script>
+<script src="courses.js?v=20270506"></script>
 <script src="series.js?v=20270505"></script>
+<script src="replan.js?v=20270506"></script>
 <script src="monthcal.js?v=20270313"></script>
 <script src="vip-framework.js?v=20270313"></script>
 <script src="promo.js?v=20270313"></script>

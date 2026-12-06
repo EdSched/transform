@@ -420,6 +420,7 @@ function renderCourseCleanupPage(mc){
       <button class="btn btn-outline btn-sm" onclick="cleanupSelectAllFiltered()">☑ 全选当前筛选</button>
       <button class="btn btn-outline btn-sm" onclick="cleanupClearSelection()">清空选择</button>
       ${(!ACCESS_KEY||ACCESS_KEY.is_admin)?`<button class="btn btn-outline btn-sm" onclick="openHolidayManager()" title="全局假期（与排课系统共用，这段时间所有课放假顺延）">⚙ 全局假期</button>`:''}
+      <button class="btn btn-outline btn-sm" onclick="rpBatchOpen()" title="已开课的课：按当前星期 / 假期 / 照常上课设置，重排所选课今天以后的回次（先预览再确认）">↻ 重排今天以后的回次</button>
       <button class="btn btn-outline btn-sm" onclick="openCourseMembers()" title="设置所选课程的学生成员（至少选中一门课）">👥 学生成员</button>
       <button class="btn btn-primary btn-sm" onclick="cleanupExportInfo()">📄 导出所选信息</button>
       <button class="btn btn-outline btn-sm" onclick="cleanupMakeSeries()" title="点选 2 门以上同专业的课，整理成一个系列">⛓ 整理成系列</button>
@@ -1966,6 +1967,7 @@ function acPhaseRender(){
   if(note) note.textContent=acPhase===1
     ?'还没开课：单回跟着上面的第一回日期、星期、时间、回数自动排，改上面就行。'
     :`已经开课（${acPhaseFirst}）：上面的设置不会重排已有单回。改某一回请直接在下面改，或在课程安排里用「休讲调整」。`;
+  const rb=document.getElementById('ac_replan_btn'); if(rb) rb.style.display=acPhase===2?'':'none';
   const h=document.getElementById('ac_p2_hint'); if(h){ h.style.display='none'; h.textContent=''; }
   const box=document.getElementById('ac_phase_alerts'); if(box) box.innerHTML='';
   acPhaseAlerts();
@@ -2003,7 +2005,7 @@ function acPhaseAlerts(){
       <span class="filter-chip" ${AC_CHIP} onclick="acHolResolve('${h.id}','shift')">休讲顺延</span><span class="filter-chip" ${AC_CHIP} onclick="acHolResolve('${h.id}','move')">改到别的日期</span><span class="filter-chip" ${AC_CHIP} onclick="acHolResolve('${h.id}','except','${h.date}')">照常上课</span></div>`).join(''):'');
 }
 function acHolResolve(id,how,date){
-  if(how==='except'){ acExcept.add(date); acRangeRefresh(); acPhaseAlerts(); return; }
+  if(how==='except'){ acExcept.add(date); acRangeRefresh(); acPhaseAlerts(); acP2ExceptNote(date); return; }
   closeModal('addCourseModal');
   openReschedule(id,how==='move'?'move':undefined);
 }
@@ -2011,6 +2013,7 @@ function acHolResolve(id,how,date){
 function acP2ExceptNote(d){
   const has=[...document.querySelectorAll('#ac_details_body tr')].some(tr=>{ const i=tr.querySelectorAll('input'); return i[1]&&i[1].value===d&&i[0].value.trim()!=='休讲'&&i[3].value.trim()!=='休讲'; });
   acAlertSet('except',acExcept.has(d)&&!has?'已经开课，豁免不会自动把课加回来。需要的话在单回明细里加一回或改日期。':'','orange');
+  acAlertSet('exceptReplan',acExcept.has(d)?`已记下 ${ccMD(d)} 照常上课，已有的单回不会自动重排。<span class="filter-chip" ${AC_CHIP} onclick="rpFormOpen()">↻ 按当前设定重排今天以后的回次</span>`:'','orange');
 }
 // 课程安排卡片上的小字：今天以后、没休讲、碰到全局假期又没豁免的回次
 function acHolidayWarnLine(course,sessions){
@@ -2096,7 +2099,8 @@ function acGetRows(){
       teacher: inputs[4]?.value.trim()||'',
       tfollow: tr.dataset.tfollow==='1',
       dframe: tr.dataset.dframe==='1',
-      manual: tr.dataset.manual==='1'
+      manual: tr.dataset.manual==='1',
+      rpclear: tr.dataset.rpclear==='1'
     };
   });
 }
@@ -2520,7 +2524,7 @@ async function saveAddCourse(){
           else { r.time_range=dbT||oldCourseTime; if(k==='keep') _tKeep.push(acKeepText(s,r,cancelledNow||!!s.is_cancelled)); }
         });
       }
-      for(const r of rows){
+      for(const r of rpOrderRows(rows,existingMap)){   // 先写没改日期的，改日期的按不撞车的顺序写，避免中间出现同一天两回
         const isCancelled = r.num==='休讲' || r.title==='休讲';
         const tv=acRowTeacher(r.teacher,tCtx);
         const patchCommon={
@@ -2546,6 +2550,7 @@ async function saveAddCourse(){
           // 还没开课、日期时间都是按框架自动排的：不记「原日期」
           Object.assign(patchCommon, csOrigPatch(existingMap[r.id],{date:o.date,time:oTime},{date:r.dframe?o.date:r.date,time:follow?oTime:nTime},'编辑修改'));
         }
+        if(r.rpclear) Object.assign(patchCommon,CS_ORIG_CLEAR);   // 按设定重排过的回次：单独调整的记录清掉
         if(r.id && existingMap[r.id]){
           // 已有记录：PATCH，id 不变，所有关联（出席/作业）保持
           await sb(`/rest/v1/course_sessions?id=eq.${r.id}`,'PATCH',patchCommon);
