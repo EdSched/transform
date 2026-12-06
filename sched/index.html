@@ -88,9 +88,17 @@ async function reloadAll(){
     (await sbGet('sched_change_log','select=*&action=in.(room_coord,room_unavailable)&or=(acked_by.is.null,acked_by.eq.)&order=created_at.desc&limit=200')).forEach(l=>{ if(!have.has(String(l.id))) CHANGELOG.push(l); });
   }catch(e){}
   // 自动重算已关闭：改由「回数审查」面板 + 编辑时推算提醒，由用户自己拍板
+  window.LAST_LOAD=Date.now();
   const pend=BOOKINGS.filter(b=>b.status==='pending').length;
   const pn=el('pendN'); if(pn){ pn.textContent = pend||''; pn.style.display=pend?'':'none'; }
 }
+// 页面回到前台：离上次读数据超过 2 分钟就自动重新读一次（在同步检查页里顺便重新检查）
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible' || !ROLE || HC_BUSY) return;
+  if(Date.now()-(window.LAST_LOAD||0) < 120000) return;
+  if(el('hcBox')) hcRefresh(true);
+  else { HC_BUSY=true; reloadAll().catch(()=>{}).finally(()=>{ HC_BUSY=false; try{ if(el('assignTable')) renderAssignTable(); }catch(e){} }); }
+});
 let MTEMPLATES=[];
 let REQUESTS=[];   // 推送给负责人确认的记录 sched_course_requests
 /* HOLIDAYS 在 shared/constants.js 里声明（全局假期，和管理端共用同一个变量） */
@@ -1066,14 +1074,31 @@ async function coordCleanOrphans(cid){
   const who=(ROLE&&(ROLE.label||ROLE.role))||'排课';
   try{ for(const b of list) await sbDeleteAs('sched_bookings', b.id, who); }catch(e){ toast('清理失败：'+e.message,false); }
   await reloadAll(); renderChangeAlerts(); try{ renderAssignView(); }catch(e){}
+  hcMount(); if(el('cf_res')){ try{ runConflict(); }catch(e){} }
   toast('已清理遗留占用，卡片已重新核对');
 }
 /* ---------- 课程 / 教室一致性体检（计算在 health.js；这里只管显示和修复） ---------- */
 let HC_RES=null;
 function hcRun(){
+  window.HC_AT=new Date();
   try{ HC_RES=hcCheck({bookings:BOOKINGS,link:window.COURSE_LINK,range:window.COURSE_LINK_RANGE,today:todayStr(),days:90}); }
   catch(e){ HC_RES=null; console.warn('体检失败',e); }
   return HC_RES;
+}
+/* 重新读占用和单回，再体检；在同步检查页里同时刷新教室冲突。读的时候显示「正在重新检查…」 */
+let HC_BUSY=false;
+async function hcRefresh(showTip){
+  if(HC_BUSY) return; HC_BUSY=true;
+  try{
+    const box=el('hcBox'), cf=el('cf_res');
+    if(showTip){
+      if(box) box.innerHTML='<div class="card" style="margin-bottom:10px"><div class="muted">正在重新检查…</div></div>';
+      if(cf) cf.innerHTML='<div class="muted">正在重新检查…</div>';
+    }
+    try{ await reloadAll(); }catch(e){ toast('读取失败：'+(e.message||e),false); }
+    hcMount();
+    if(el('cf_res')) { try{ runConflict(); }catch(e){} }
+  } finally { HC_BUSY=false; }
 }
 function hcCanSee(){ const ps=permSet(ROLE); return ps.has('assign')||ps.has('manage')||ps.has('occupy'); }
 /* 总务首页：一行小字 */
@@ -1116,7 +1141,10 @@ function hcMount(){
     stale.map(x=>'<div style="padding:3px 0;border-top:1px solid #f0eee8;font-size:13px">《'+esc(x.name)+'》 '+esc(x.nums.slice(0,6).join('、'))+(x.nums.length>6?' 等 '+x.nums.length+' 回':'')+'　<span style="color:#a33">已等 '+x.days+' 天</span></div>').join('')+'</details>':'';
   const head=r.total?'<span style="color:#a33">发现 '+r.total+' 处不一致</span>　<span class="muted" style="font-size:12px">今天起 90 天内；修复前会确认，并记录操作人</span>'
     :'<span style="color:#2a7a3a">课程和教室已同步，没有发现不一致</span>';
-  box.innerHTML='<div class="card" style="margin-bottom:10px"><div><b>同步检查</b>　'+head+'</div>'+secs+staleHtml+'</div>';
+  const hhmm=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  box.innerHTML='<div class="card" style="margin-bottom:10px"><div><b>同步检查</b>　'+head+'　<button class="sm ghost" id="hcRecheck">↻ 重新检查</button></div>'+
+    '<div class="muted" style="font-size:11px;margin-top:2px">上次检查：'+esc(hhmm(window.HC_AT||new Date()))+'</div>'+secs+staleHtml+'</div>';
+  const rb=el('hcRecheck'); if(rb) rb.onclick=()=>hcRefresh(true);
   box.querySelectorAll('[data-hcfix]').forEach(b=>b.onclick=()=>{ const [k,i]=b.dataset.hcfix.split('|'); hcFix(k,i); });
 }
 async function hcFix(kind,idx){
@@ -1145,8 +1173,7 @@ async function hcFix(kind,idx){
       ok++;
     }catch(e){ fail.push(e.message||String(e)); }
   }
-  try{ await reloadAll(); }catch(e){}
-  hcMount(); try{ renderChangeAlerts(); }catch(e){}
+  await hcRefresh(false); try{ renderChangeAlerts(); }catch(e){}
   toast(fail.length?('已修复 '+ok+' 处，'+fail.length+' 处失败：'+fail[0]):('已修复 '+ok+' 处'), !fail.length);
 }
 /* 卡片上的「已处理」：这张卡里所有记录（含重复的、反馈）一起标 */
@@ -2291,7 +2318,8 @@ function tabConflict(){
       '<div class="field"><label>&nbsp;</label><button id="cf_go">检查</button> <button id="cf_refresh" class="ghost">刷新</button></div>'+
     '</div><div class="muted" style="font-size:12px;margin-top:4px">按实际上课日判断（已扣除休讲、改期释放的日子）</div></details></div>'+
     '<div id="capBox" style="margin-top:10px"></div>';
-  render(h); hcMount();
+  render(h);
+  el('hcBox').innerHTML='<div class="card" style="margin-bottom:10px"><div class="muted">正在重新检查…</div></div>';
   fillSelect(el('cf_campus'), ['高马','市谷'], v=>v, v=>v, '全部校区');
   el('cf_mode').onchange=()=>{
     const byDate=el('cf_mode').value==='date';
@@ -2301,10 +2329,11 @@ function tabConflict(){
     runConflict();
   };
   el('cf_go').onclick=runConflict;
-  el('cf_refresh').onclick=async()=>{ el('cf_res').innerHTML='<div class="muted">刷新中…</div>'; try{ await reloadAll(); }catch(e){} hcMount(); runConflict(); };
+  el('cf_refresh').onclick=()=>hcRefresh(true);
   ['cf_from','cf_to','cf_date','cf_campus','cf_scope'].forEach(id=>el(id).onchange=runConflict);
   window.CAP_ACKS=null;
-  runConflict();
+  el('cf_res').innerHTML='<div class="muted">正在重新检查…</div>';
+  hcRefresh(false);   // 每次点进来都先重新读占用和单回，再检查
 }
 // 占用的星期集合（weekly 用 weekday；once 用 booking_date）
 function bookingWeekdays(b){
@@ -2438,7 +2467,7 @@ async function runConflict(){
     let ses=[];
     try{ ses=(await sbGet('course_sessions','select=*&course_id=eq.'+encodeURIComponent(bk.course_id)+'&session_date=eq.'+bk.booking_date)).filter(x=>!x.is_cancelled); }catch(e){ toast('读取这一回失败：'+e.message,false); return; }
     if(!ses.length){ toast('这一天这门课已经没有课了，请到「遗留占用」里清理',false); return; }
-    schedOnlineDialog({course:c, ses:ses[0], onDone:async()=>{ try{ await reloadAll(); }catch(e){} hcMount(); runConflict(); }});
+    schedOnlineDialog({course:c, ses:ses[0], onDone:()=>hcRefresh(false)});
   });
   capRender(rangeLo,rangeHi,campus);
 }

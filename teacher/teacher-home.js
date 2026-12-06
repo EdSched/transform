@@ -25,6 +25,15 @@ function homeHeaderBtns() {
   if (managerScopeNonEmpty(teacherData.manage_scope) && !document.getElementById('mgrModeBtn')) {
     const a = document.createElement('a');
     a.id = 'mgrModeBtn'; a.href = '../admin/index.html?as=teacher&tid=' + encodeURIComponent(teacherData.id);   // tid：管理模式会话丢了时用它静默重新登录
+    // 点了先在本页显示提示，再跳转；链接带时间参数，保证拿到的是新页面
+    a.onclick = e => {
+      e.preventDefault();
+      const ov = document.createElement('div');
+      ov.style.cssText = 'position:fixed;inset:0;z-index:5000;background:rgba(247,245,240,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-size:14px;color:#1a1814';
+      ov.innerHTML = '<style>@keyframes txeSpin{to{transform:rotate(360deg)}}</style><div style="width:28px;height:28px;border:3px solid #e2ded6;border-top-color:#b8953a;border-radius:50%;animation:txeSpin .8s linear infinite"></div><div>正在进入管理模式…</div>';
+      document.body.appendChild(ov);
+      setTimeout(() => { location.href = a.href + '&_t=' + Date.now(); }, 60);
+    };
     a.textContent = '🛠 管理模式';
     a.style.cssText = 'font-size:12px;color:#fff;background:var(--warn);border-radius:4px;padding:6px 12px;text-decoration:none;white-space:nowrap';
     box.appendChild(a);

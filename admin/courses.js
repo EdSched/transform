@@ -5686,8 +5686,8 @@ function acFocusNoteShow(text, btn) {
 function acFocusSwitchView() {
   const n = acFocusNote; if (!n || !n.btn) return;
   const cid = n.btn.cid, dom = n.btn.domain;
-  acFocusNote = null; acFocusAfterSwitch = cid;
-  enterScope({ domains: [dom] });
+  acFocusNote = null;
+  enterScopeFresh({ domains: [dom] }, cid);   // 整页重载后由 enterHubChecked 取出定位的课 id
 }
 // 定位完成 / 找不到：把网址里的 page、course 去掉（保留 k 等其他参数），并确认登录前记下的 txe_deeplink 已删
 function acFocusCleanUrl() {

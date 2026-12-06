@@ -3151,3 +3151,6 @@ function renderTeacherAdmissions(mc){
   </div>
   <iframe src="../results/index.html" style="width:100%;height:calc(100vh - 160px);border:1px solid var(--border);border-radius:6px" title="合格实绩"></iframe>`;
 }
+
+// 按「后退」时浏览器可能直接拿缓存页面（不重新读数据）：恢复出来的旧页面一律重新载入
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });

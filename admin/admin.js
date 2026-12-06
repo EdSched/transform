@@ -108,7 +108,14 @@ async function adminSessionCheck(){
 // 进中枢：数据库身份没问题才进；否则清掉 txe_login，停在邮箱登录框并提示
 async function enterHubChecked(msg){
   const r=await adminSessionCheck();
-  if(r.ok){ ADMIN_EMAIL=r.email; document.getElementById('loginOverlay').style.display='none'; showHub(); return true; }
+  if(r.ok){
+    ADMIN_EMAIL=r.email; document.getElementById('loginOverlay').style.display='none';
+    const pend=takePendingScope();   // 切换视角后整页重载回来：直接进入要去的范围，不再停在中枢
+    if(pend){ if(pend.focus) acFocusAfterSwitch=pend.focus; await enterScope(pend.sc); }
+    else { txeBusyOff(); showHub(); }
+    return true;
+  }
+  txeBusyOff();
   localStorage.removeItem('txe_login');
   document.getElementById('loginOverlay').style.display='flex';
   const pw=document.getElementById('pwBox'); if(pw) pw.style.display='none';
@@ -167,8 +174,8 @@ function renderHubCards(){
   const grid=document.getElementById('hubDomainGrid');
   if(!grid) return;
   const card=(onclick,title,sub)=>`<div onclick="${onclick}" style="cursor:pointer;border:1px solid var(--border);border-radius:6px;padding:16px 12px;background:var(--surface);transition:.15s" onmouseover="this.style.borderColor='var(--primary,#8b5cf6)'" onmouseout="this.style.borderColor='var(--border)'"><div style="font-weight:600;font-size:14px">${title}</div>${sub?`<div style="font-size:10px;color:var(--text-3);margin-top:3px">${sub}</div>`:''}</div>`;
-  let html=card("enterDomain('all')",'总览','全部领域 · admin');
-  DOMAINS.forEach(d=>{ html+=card(`enterDomain('${d.label}')`, d.label, ''); });
+  let html=card("enterDomainFresh('all')",'总览','全部领域 · admin');
+  DOMAINS.forEach(d=>{ html+=card(`enterDomainFresh('${d.label}')`, d.label, ''); });
   // 管控台入口（仅 admin 可见——领域钥匙用户不会进到中枢台）
   html+=card("openConsole()",'⚙ 管控台','老师 / 价目 / 专业等');
   grid.innerHTML=html;
@@ -1070,6 +1077,37 @@ function clearDomainCaches(){
   const mc=document.getElementById('mainContent'); if(mc) mc.innerHTML='<div class="loading">加载中…</div>';
 }
 
+// ── 整页提示层（切换视角 / 进出管理模式时盖住页面，数据读完再拿掉）──
+function txeBusy(msg){
+  let el=document.getElementById('txeBusy');
+  if(!el){
+    el=document.createElement('div'); el.id='txeBusy';
+    el.style.cssText='position:fixed;inset:0;z-index:5000;background:rgba(247,245,240,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-size:14px;color:#1a1814';
+    el.innerHTML='<style>@keyframes txeSpin{to{transform:rotate(360deg)}}</style><div style="width:28px;height:28px;border:3px solid #e2ded6;border-top-color:#b8953a;border-radius:50%;animation:txeSpin .8s linear infinite"></div><div id="txeBusyMsg"></div>';
+    document.body.appendChild(el);
+  }
+  document.getElementById('txeBusyMsg').textContent=msg||'加载中…';
+  el.style.display='flex';
+}
+function txeBusyOff(){ const el=document.getElementById('txeBusy'); if(el) el.style.display='none'; }
+// 用户切换视角：把要进入的范围存起来，整页重新载入（不留任何旧数据、没有旧请求回写），载入后由 enterHubChecked 取出直接进入
+function enterScopeFresh(sc, focusCid){
+  sc=sc||{};
+  try{ sessionStorage.setItem('txe_pending_scope', JSON.stringify({ sc, focus:focusCid||'' })); }
+  catch(e){ if(focusCid) acFocusAfterSwitch=focusCid; return enterScope(sc); }   // 存不了就退回同页切换
+  txeBusy('正在切换到 '+scopeSummary(sc)+'…');
+  setTimeout(()=>location.reload(), 30);
+}
+function enterDomainFresh(domain, major){
+  return enterScopeFresh(major?{majors:[major], domainHint:domain}:((domain==='all'||!domain)?{}:{domains:[domain]}));
+}
+function takePendingScope(){
+  try{
+    const raw=sessionStorage.getItem('txe_pending_scope'); if(!raw) return null;
+    sessionStorage.removeItem('txe_pending_scope');
+    const o=JSON.parse(raw); return (o && o.sc)?o:null;
+  }catch(e){ return null; }
+}
 async function enterScope(sc){
   clearDomainCaches();   // 进新视角前先清空,确保重新拉取、不带旧数据
   setViewScope(sc||{});
@@ -1090,7 +1128,7 @@ async function enterScope(sc){
   if(sw) sw.style.display=keyOnly?'none':'';
   // 访问链接进来的不需要登录，「重新登录」没有意义：隐藏
   const rl=document.getElementById('reloginBtn'); if(rl) rl.style.display=keyOnly?'none':'';
-  await initApp();
+  try{ await initApp(); } finally { if(!(ACCESS_KEY&&ACCESS_KEY._asTeacher)) txeBusyOff(); }   // 管理模式的提示由 bootAsTeacher 收尾
 }
 // 兼容旧调用：enterDomain('all') 总览；enterDomain('大学院文科') 一个完整领域；enterDomain(领域, 专业) 单个专业
 function enterDomain(domain, major){
@@ -1110,7 +1148,7 @@ function backToHub(){ // 从系统内返回中枢层重新选领域
   // 领域钥匙用户被锁定在自己领域，不能切换视角
   if(ACCESS_KEY && !ACCESS_KEY.invalid && !ACCESS_KEY.is_admin) return;
   clearDomainCaches();   // 清掉当前视角数据,避免 hub 底下/下个视角残留旧数据
-  const el=document.getElementById('hubOverlay'); if(el) el.style.display='flex';
+  const el=document.getElementById('hubOverlay'); if(el) el.style.display='flex';   // 选了视角再整页重载（enterDomainFresh）
 }
 // 按当前领域视角过滤课程数组（总览时原样返回）
 function filterByDomain(list){
@@ -2740,7 +2778,22 @@ function sbTeacherRelogin(c,tid){
   })().finally(()=>{ __sbReloginP=null; });
   return __sbReloginP;
 }
+// 兜底：管理模式下核心列表（学生、课程）读回来是 0 条，先检查登录身份、没了就续期，再读一次；还是 0 条才显示空
+async function mgrDataCheck(){
+  const probe=async()=>{
+    const r=await Promise.all([sb('/rest/v1/students?select=id&limit=1','GET',null).catch(()=>[]), sb('/rest/v1/courses?select=id&limit=1','GET',null).catch(()=>[])]);
+    return r.some(x=>Array.isArray(x)&&x.length);
+  };
+  if(await probe()) return;
+  txeBusy('正在重新读取…');
+  try{
+    if(typeof __sbCheckStatus==='function' && __sbCheckStatus()!=='ok' && typeof __sbRenew==='function') await __sbRenew();
+    else if(typeof __sbRenew==='function') await __sbRenew();   // 身份看着有效但读不到：也强制续一次
+  }catch(e){}
+  await probe();
+}
 async function bootAsTeacher(){
+  txeBusy('正在进入管理模式…');
   try{
     if(typeof supabase==='undefined' || !supabase.createClient){ teacherModeBlock('登录组件未加载，请刷新页面重试'); return; }
     const c=window.__teacherAuthClient || supabase.createClient(SB_URL, SB_KEY, { auth:{ storageKey:'sb-teacher', persistSession:true, autoRefreshToken:true, detectSessionInUrl:false } });   // 每个页面只建一个会话客户端
@@ -2766,6 +2819,7 @@ async function bootAsTeacher(){
     if(!t || !managerScopeNonEmpty(t.manage_scope)){ teacherModeBlock(t?'你还不是负责人，没有管理模式。请联系管理员开通':'请从你的老师链接进入'); return; }
     const ms=t.manage_scope;
     ACCESS_KEY={ k:'teacher:'+t.id, domains:ms.domains||[], majors:ms.majors||[], class_ids:ms.class_ids||[], is_admin:false, active:true, label:'管理模式 · '+t.name, _asTeacher:{ id:t.id, name:t.name, resource_perms:t.resource_perms||[], position:t.position||'', dept_perms:t.dept_perms||[], pages:Array.isArray(ms.pages)?ms.pages:null, payroll:ms.payroll==='approve'?'approve':'view', sources:Array.isArray(t.student_sources)?t.student_sources:[], teacher_mode:ms.teacher_mode==='own'?'own':'range', leader_id:t.leader_id||'', permissions:t.permissions||{} } };
+    await mgrDataCheck();
     await loadMajorsFromDB();
     await loadPeriodsFromDB(); await loadHolidaysFromDB();
     await enterFromKey();
@@ -2776,6 +2830,7 @@ async function bootAsTeacher(){
     if(lo){ lo.textContent='← 回到老师端'; lo.setAttribute('onclick','backToTeacherPage()'); }
     sbDotInit();
   }catch(e){ console.warn('管理模式进入失败:', e); teacherModeBlock('进入失败：'+(e&&e.message||e)); }
+  finally{ txeBusyOff(); }
 }
 // 管理模式顶栏小圆点：身份有效=绿，正在续期=黄，没有身份=红（点红点：先试着续期，不行就提示并可回老师端重新进入）
 const SB_DOT_COLOR={ok:'#2a7a3a',refreshing:'#d4a017',none:'#c0392b'};
@@ -2799,16 +2854,22 @@ async function sbDotClick(){
 }
 function backToTeacherPage(){
   const id=ACCESS_KEY && ACCESS_KEY._asTeacher && ACCESS_KEY._asTeacher.id;
-  location.href=location.origin+location.pathname.replace(/\/admin\/[^/]*$/,'/teacher/')+(id?('?tid='+encodeURIComponent(id)):'');
+  txeBusy('正在回到老师端…');
+  location.replace(location.origin+location.pathname.replace(/\/admin\/[^/]*$/,'/teacher/')+'?'+(id?('tid='+encodeURIComponent(id)+'&'):'')+'_t='+Date.now());
 }
+// 按「后退」时浏览器可能直接拿缓存页面（不重新读数据）：恢复出来的旧页面一律重新载入
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 (async function bootAuth(){
   if(new URLSearchParams(location.search).get('as')==='teacher'){ await bootAsTeacher(); return; }
+  // 切换视角后整页重载回来：先盖上提示，数据读完再拿掉
+  try{ const pr=sessionStorage.getItem('txe_pending_scope'); if(pr){ const o=JSON.parse(pr); txeBusy('正在切换到 '+scopeSummary((o&&o.sc)||{})+'…'); } }catch(e){}
   await loadAccessKey();
   // 基础数据（专业、期数）在任何分支前先加载，保证中枢台/各页面都能用
   await loadMajorsFromDB(); await loadAppOptions();
   await loadPeriodsFromDB(); await loadHolidaysFromDB();
   // 钥匙无效：提示并停在登录框
   if(ACCESS_KEY && ACCESS_KEY.invalid){
+    txeBusyOff();
     document.getElementById('loginOverlay').style.display='flex';
     ['pwBox','magicBox'].forEach(id=>{ const b=document.getElementById(id); if(b) b.style.display='none'; });
     const rm=document.getElementById('retiredMsg'); if(rm) rm.style.display='block';
@@ -2816,6 +2877,7 @@ function backToTeacherPage(){
   }
   // 领域钥匙（非admin）：纯链接登录——静默 Auth 拿 token → 直接进领域，不再输密码
   if(ACCESS_KEY && !ACCESS_KEY.invalid && !ACCESS_KEY.is_admin){
+    try{ sessionStorage.removeItem('txe_pending_scope'); }catch(e){}   // 钥匙用户不能切换视角
     await silentAccessKeyLogin();
     localStorage.setItem('txe_login', JSON.stringify({ ts: Date.now() }));
     enterFromKey();
@@ -2830,6 +2892,8 @@ function backToTeacherPage(){
     await enterHubChecked('登录已过期，请用邮箱重新登录');   // 检查数据库身份：会话没了 / 邮箱不对就回到邮箱登录
     return;
   }
+  // 未登录：显示登录框（带着没用上的切换请求也一并放掉，免得盖着提示出不来）
+  txeBusyOff(); try{ sessionStorage.removeItem('txe_pending_scope'); }catch(e){}
   // 未登录：显示登录框。有 ?k=（领域钥匙）→ 显示密码框；admin 直接访问 → 只显示邮箱免密登录
   document.getElementById('loginOverlay').style.display='flex';
   {
