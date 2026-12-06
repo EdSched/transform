@@ -1655,25 +1655,42 @@ async function saveAdmissionEntry(){
 function stEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
 // 左侧菜单「月度学习情况」列表页：列出学生，点开看月度（复用 openMonthlyReport 弹窗）
+let mrSearch='', mrShown=LIST_PAGE, mrSig='', mrBase=[];
+function handleMonthlySearch(q){ mrSearch=q; mrShown=LIST_PAGE; mrDrawList(); }
+function mrMore(){ mrShown+=LIST_PAGE; mrDrawList(); }
+function mrDrawList(){
+  const box=document.getElementById('mr_list'); if(!box) return;
+  let list=mrBase;
+  if(mrSearch) list=list.filter(s=>matchesStudentSearch(s,mrSearch));
+  const shown=list.slice(0,mrShown);
+  box.innerHTML = `<div style="font-size:11px;color:var(--text-3);margin-bottom:6px">共 ${list.length} 人</div>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    ${shown.length? shown.map(s=>`
+      <div onclick="openMonthlyReport('${s.id}','${(s.name||'').replace(/'/g,"&#39;")}')" style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:6px;cursor:pointer">
+        <span style="font-family:'Noto Serif SC',serif;font-weight:600;font-size:13px">${stEsc(s.name)}</span>
+        <span style="font-size:11px;color:var(--text-3)">${MAJORS[s.major]||s.major||''}${s.student_type?' · '+s.student_type:''}</span>
+        <span style="margin-left:auto;font-size:11px;color:var(--accent,#b8953a)">查看月度 →</span>
+      </div>`).join('') : '<div style="padding:20px;color:var(--text-3);font-size:12px">没有符合条件的学生</div>'}
+  </div>
+  ${list.length>mrShown?`<div style="text-align:center;margin-top:8px"><button class="btn btn-outline btn-sm" onclick="mrMore()">显示更多（还有 ${list.length-mrShown} 人）</button></div>`:''}`;
+}
 function renderMonthlyPage(mc){
   let students = (cachedStudents||[]).filter(s=>s.status!=='withdrawn');
   // 按当前视角过滤：admin看全部，领域账号只看自己领域（跟学生档案页一致）
   if(typeof studentInCurrentView==='function') students = students.filter(s=>studentInCurrentView(s));
   const dmfBar = domMajorFilterHtml(DMF, "renderMonthlyPage(document.getElementById('mainContent'))", students);
   let list = dmfFilter(students);
-  list = list.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','zh'));
+  mrBase = list.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','zh'));
+  // 专业 / 来源等筛选变了，从前 30 人重新开始
+  const sig=JSON.stringify([DMF.domain,DMF.major,DMF.source]);
+  if(sig!==mrSig){ mrSig=sig; mrShown=LIST_PAGE; }
   mc.innerHTML = `
   <div class="page-header"><div class="section-title">📅 月度学习情况</div></div>
   <div style="font-size:11px;color:var(--text-3);margin-bottom:10px">点学生查看/填写每月学习情况汇总，可生成家长版 PDF。学部与大学院通用。</div>
   ${dmfBar}
-  <div style="display:flex;flex-direction:column;gap:6px">
-    ${list.length? list.map(s=>`
-      <div onclick="openMonthlyReport('${s.id}','${(s.name||'').replace(/'/g,"&#39;")}')" style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:6px;cursor:pointer">
-        <span style="font-family:'Noto Serif SC',serif;font-weight:600;font-size:13px">${stEsc(s.name)}</span>
-        <span style="font-size:11px;color:var(--text-3)">${MAJORS[s.major]||s.major||''}${s.student_type?' · '+s.student_type:''}</span>
-        <span style="margin-left:auto;font-size:11px;color:var(--accent,#b8953a)">查看月度 →</span>
-      </div>`).join('') : '<div style="padding:20px;color:var(--text-3);font-size:12px">该专业暂无学生</div>'}
-  </div>`;
+  <div class="search-bar"><input id="mr_search_input" placeholder="搜索姓名（汉字 / 拼音首字母）/ 专业 / 学校 / 备注…" value="${stEsc(mrSearch)}" oninput="searchBox(this, handleMonthlySearch)"></div>
+  <div id="mr_list"></div>`;
+  mrDrawList();
 }
 
 // ══════════════ admin 月度学习情况（学部+大学院都有；admin 全权限填写/生成PDF）══════════════
