@@ -34,7 +34,7 @@ function aysPersonKey(sid, name) { return sid ? 's:' + sid : 'n:' + String(name 
 async function aysLoad(force) {
   if (AYS.loaded && !force) return;
   const [plans, students, results, docs] = await Promise.all([
-    sbAll('/rest/v1/student_school_plans?select=id,student_id,student_name,major,school_name,faculty,department,status,apply_date,application_period,plan_role&order=id.asc'),
+    sbAll('/rest/v1/student_school_plans?select=id,student_id,student_name,major,school_name,faculty,department,status,apply_date,application_period,plan_role,created_at&order=id.asc'),
     sbAll('/rest/v1/students?select=*&order=name.asc'),
     raFetchAllResults(),
     sbAll('/rest/v1/student_doc_versions?doc_type=eq.plan&select=student_id,version_no,reviewed_at,review_file_url,review_note').catch(() => []),
@@ -99,8 +99,9 @@ function aysCompute() {
     if (!AYS_APPLIED.includes(p.status)) return;
     const st = stuMap[p.student_id];
     if (!st || !scopeStudent(st) || aysDomOfMajor(st.major) !== dom) return;
-    const rec = { key: aysPersonKey(p.student_id), name: st.name || p.student_name, major: st.major || '', school: p.school_name, dept: p.faculty || '', date: p.apply_date || '', period: p.application_period || '', planId: p.id };
-    const info = aysDateInfo(p.apply_date);
+    const date = aysPlanDate(p);   // 优先用已存的标准化出愿日期；老数据没有就从出愿期间原文临时推算（不写库）
+    const rec = { key: aysPersonKey(p.student_id), name: st.name || p.student_name, major: st.major || '', school: p.school_name, dept: p.faculty || '', date, period: p.application_period || '', planId: p.id };
+    const info = aysDateInfo(date);
     if (!info) { out.undated.push(rec); return; }
     if (info.year !== Y) return;
     out[info.season].apps.push(rec);
@@ -112,7 +113,21 @@ function aysCompute() {
     const ss = aysResultSeason(r);
     out[ss.season].pass.push({ key: aysPersonKey(aysResultStudentId(r) || r.student_id, r.student), name: r.student || '（未填）', major: r.our_major || '', school: r.univ, dept: r.dept || '', date: ss.plan ? ss.plan.apply_date : '', src: ss.src, id: r.id, saved: r.apply_season || '' });
   });
+  // 合格的前提是出愿过：合格记录对应的学校如果志望校里没算到出愿（志望校没填 / 没日期），按合格记录补一条出愿，季同合格记录
+  const sk = r => r.key + '|' + schoolKey(r.school) + '|' + deptKey(r.dept);
+  const seen = new Set(aysAllOf(out, 'apps').map(sk));
+  ['summer', 'winter', 'other'].forEach(k => out[k].pass.forEach(r => {
+    const key = sk(r);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out[k].apps.push({ key: r.key, name: r.name, major: r.major, school: r.school, dept: r.dept, date: r.date, period: '', implied: true });
+  }));
+  out.undated = out.undated.filter(u => !seen.has(sk(u)));
   return out;
+}
+function aysPlanDate(p) {
+  if (p.apply_date) return p.apply_date;
+  return (typeof spApplyDate === 'function' && p.application_period) ? (spApplyDate(p.application_period, p.created_at || new Date()) || '') : '';
 }
 function aysPeople(list) { return new Set(list.map(x => x.key)).size; }
 function aysAllOf(S, kind) { return [].concat(S.summer[kind], S.winter[kind], S.other[kind]); }
@@ -161,7 +176,7 @@ function aysRender() {
   </div>
   <div style="font-size:11px;color:var(--text-3);line-height:1.6;margin-bottom:10px">
     口径：${AYS.year} 年度 = ${AYS.year} 年 2 月至 ${AYS.year + 1} 年 1 月的出愿。夏季 = 6–9 月，冬季 = 11 月–次年 1 月（按志望校的「标准化出愿日期」），其余月份归「其他」由人工确认。
-    出愿 = 志望校状态为已出愿 / 合格 / 不合格（只有志望、还没出愿的不算），人数 = 去重学生，件数 = 志望校条数；合格来自合格实绩${yearEra ? '' : '（合格实绩的「年度」只分 2026–2027 和 2022–2025，这个年度没有合格数据）'}，出愿季优先用记录里已存的值，没有就按「学生 + 大学 + 研究科」匹配该生志望校的出愿日期。范围：${aysEsc(AYS.dom)}。
+    出愿 = 志望校状态为已出愿 / 合格 / 不合格（只有志望、还没出愿的不算；志望校没有标准化日期的，用出愿期间原文临时推算；有合格记录但志望校里没算到的，按合格记录补记为已出愿），人数 = 去重学生，件数 = 志望校条数；合格来自合格实绩${yearEra ? '' : '（合格实绩的「年度」只分 2026–2027 和 2022–2025，这个年度没有合格数据）'}，出愿季优先用记录里已存的值，没有就按「学生 + 大学 + 研究科」匹配该生志望校的出愿日期。范围：${aysEsc(AYS.dom)}。
   </div>`;
   if (!AYS.colOk) h += `<div style="padding:8px 12px;background:#fdecea;border:1px solid #e8b4ae;border-radius:6px;font-size:12px;margin-bottom:8px">合格实绩表还没有 apply_season 列（需要先执行 seed/admission_apply_season.sql），目前出愿季只按志望校匹配推算，不能手动指定、不能回填。</div>`;
   if (otherN || S.undated.length) h += `<div style="padding:8px 12px;background:#fff7e0;border:1px solid #e8d9a8;border-radius:6px;font-size:12px;margin-bottom:8px">有 ${otherN} 条记录不在夏 / 冬季（或没匹配到志望校）${S.undated.length ? `，另有 ${S.undated.length} 条已出愿的志望校没有出愿日期（不在任何年度里）` : ''}，请在下面「其他 / 未归季」里人工确认。</div>`;
