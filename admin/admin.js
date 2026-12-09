@@ -1148,8 +1148,29 @@ function backToHub(){ // 从系统内返回中枢层重新选领域
   // 领域钥匙用户被锁定在自己领域，不能切换视角
   if(ACCESS_KEY && !ACCESS_KEY.invalid && !ACCESS_KEY.is_admin) return;
   clearDomainCaches();   // 清掉当前视角数据,避免 hub 底下/下个视角残留旧数据
-  const el=document.getElementById('hubOverlay'); if(el) el.style.display='flex';   // 选了视角再整页重载（enterDomainFresh）
+  txeBusyOff();
+  // 关掉可能盖在中枢台上面的层（学生详情、管理中心、管控台等），保证一定看得到中枢台
+  ['mgmtOverlay','consoleOverlay'].forEach(id=>{ const o=document.getElementById(id); if(o) o.style.display='none'; });
+  document.querySelectorAll('.modal-overlay.open,.modal.open,.modal-bg.open').forEach(m=>m.classList.remove('open'));
+  showHub();   // 选了视角再整页重载（enterDomainFresh）
 }
+// 启动/切换视角失败时：撤掉遮罩，显示明确提示 + 重试 / 重新登录（不再停在空白）
+function txeBootFail(err){
+  console.warn('启动/切换视角失败:', err);
+  try{ sessionStorage.removeItem('txe_pending_scope'); }catch(e){}
+  txeBusyOff();
+  let el=document.getElementById('txeBootFail');
+  if(!el){
+    el=document.createElement('div'); el.id='txeBootFail';
+    el.style.cssText='position:fixed;inset:0;z-index:5100;background:rgba(247,245,240,.98);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:14px;color:#1a1814;text-align:center;padding:20px';
+    document.body.appendChild(el);
+  }
+  const m=String((err&&err.message)||err||'');
+  const expired=/401|JWT|token|expired|过期/i.test(m);
+  el.innerHTML='<div style="font-weight:600">'+(expired?'登录已过期':'加载失败')+'</div><div style="font-size:12px;color:#7a7568;max-width:420px">'+(expired?'请点「重新登录」刷新身份。':'网络或登录状态异常，请重试。')+(m?'<br>'+m.replace(/[<>&]/g,'')+'':'')+'</div><div style="display:flex;gap:8px"><button class="btn btn-primary" onclick="location.reload()">重试</button><button class="btn btn-outline" onclick="document.getElementById(\'txeBootFail\').style.display=\'none\';forceRelogin()">重新登录</button></div>';
+  el.style.display='flex';
+}
+window.addEventListener('unhandledrejection',e=>{ if(document.getElementById('txeBusy')&&document.getElementById('txeBusy').style.display!=='none') txeBootFail(e.reason); });
 // 按当前领域视角过滤课程数组（总览时原样返回）
 function filterByDomain(list){
   if(scopeAll()) return list;
@@ -2861,7 +2882,7 @@ function backToTeacherPage(){
 }
 // 按「后退」时浏览器可能直接拿缓存页面（不重新读数据）：恢复出来的旧页面一律重新载入
 window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
-(async function bootAuth(){
+async function bootAuthInner(){
   if(new URLSearchParams(location.search).get('as')==='teacher'){ await bootAsTeacher(); return; }
   // 切换视角后整页重载回来：先盖上提示，数据读完再拿掉
   try{ const pr=sessionStorage.getItem('txe_pending_scope'); if(pr){ const o=JSON.parse(pr); txeBusy('正在切换到 '+scopeSummary((o&&o.sc)||{})+'…'); } }catch(e){}
@@ -2911,7 +2932,8 @@ window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }
     const hint=document.getElementById('loginHint');
     if(hint) hint.textContent=`${ACCESS_KEY.label||keyScopeText(ACCESS_KEY)} · 请输入访问密码`;
   }
-})();
+}
+(async function bootAuth(){ try{ await bootAuthInner(); }catch(e){ txeBootFail(e); } })();
 
 // ══════════════════════════════════
 // 讲师档案（teacher_profiles）：内部讲师信息库
