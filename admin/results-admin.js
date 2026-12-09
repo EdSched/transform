@@ -369,6 +369,10 @@ ${raScopeHint()}
         </select>
       </div>
       <div class="field">
+        <label>出愿季（不选 = 按志望校自动带出）</label>
+        <select id="f-season"><option value="">自动 / 不填</option><option value="夏季">夏季</option><option value="冬季">冬季</option></select>
+      </div>
+      <div class="field">
         <label>系統 *</label>
         <select id="f-track">
           <option value="bunka">文科</option>
@@ -1005,7 +1009,7 @@ function raResetForm() {
   ['f-univ','f-dept','f-spec','f-student','f-jlpt-score','f-eng-score','f-note'].forEach(id => {
     document.getElementById(id).value = '';
   });
-  ['f-subject','f-era','f-tier','f-jlpt','f-eng-type'].forEach(id => {
+  ['f-subject','f-era','f-season','f-tier','f-jlpt','f-eng-type'].forEach(id => {
     document.getElementById(id).selectedIndex = 0;
   });
   raArSetMajor('f', '');
@@ -1042,6 +1046,11 @@ async function raSubmitForm(btn, force) {
   };
 
   if (!raScopeCheck('grad', row)) return;
+  {   // 出愿季：手选优先；没选就按「学生 + 大学 + 研究科」匹配该生志望校自动带出（admin/admission-stats.js），匹配不到留空
+    let season = (document.getElementById('f-season') || {}).value || '';
+    if (!season && typeof aysAutoSeason === 'function') season = await aysAutoSeason(row);
+    if (season) row.apply_season = season;
+  }
   if (!force && raLastSaved.grad === raSavedKey(row)) {
     raShowModal('重复确认', '刚刚已经保存过一条相同的，还要再存一条吗？', () => raSubmitForm(btn, true));
     return;

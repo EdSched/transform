@@ -742,7 +742,7 @@ const MGR_PAGE_DEFS=[
   ['attendance','出席・作业・VIP',['attendance']],['monthly','月度学习情况',['monthly']],['courses','课程',['courses','coursecleanup','schedule']],
   ['vipframework','VIP框架',['vipframework']],['promo','宣传介绍',['promo']],['admissions','合格实绩',['admissions']],
   ['teachers','老师管理',['teachers']],['tasks','任务安排',['tasks']],['mgmt','管理可视化',['mgmt']],
-  ['payroll','工作管理',['payroll']],['admissiondb','出願数据库',['admissiondb']]
+  ['payroll','工作管理',['payroll']],['admissiondb','出願数据库',['admissiondb','admstats']]
 ];
 // 这个页面管理模式下能不能用：管理员 / 访问链接永远可以；管理模式按 pages 判断（没有 pages = 全部）
 function mgrPageAllowed(page){
@@ -1352,6 +1352,8 @@ async function renderPage(){
       renderVipFrameworkPage(mc);
     } else if(curPage==='admissions'){
       raRender(mc);   // 合格实绩管理（admin/results-admin.js）
+    } else if(curPage==='admstats'){
+      await renderAdmissionStatsPage(mc);   // 年度出愿 / 合格统计（admin/admission-stats.js）
     }
   }catch(e){mc.innerHTML=`<div class="empty">加载失败：${e.message}</div>`}
 }
