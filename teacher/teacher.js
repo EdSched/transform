@@ -2648,6 +2648,8 @@ async function renderTeacherAdmissionDb(mc) {
   // 出願ページは全幅表示
   const mainEl = document.querySelector('.main');
   if (mainEl) mainEl.style.maxWidth = 'none';
+  // 每次打开都重读出愿专业（含管理端刚改的「归属本校专业」），不用刷新 / 重新登录
+  if (typeof loadAdmissionMajorsFromDB === 'function') { await loadAdmissionMajorsFromDB(); window._teacherAllowedAdmMajors = teacherAdmAllowed(teacherData); }
   if (!(window._teacherAllowedAdmMajors || []).length) {
     mc.innerHTML = `<div class="empty">${teacherScopeEmpty(teacherScope(teacherData, 'admission')) ? TEACHER_SCOPE_EMPTY_MSG : '这个领域暂时没有出愿数据'}</div>`;
     return;

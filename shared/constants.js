@@ -1597,6 +1597,10 @@ let admissionMajorsLoaded = false;
 // 出愿专业 → 领域（来自 admission_majors.domain；没填的退回 MAJOR_DOMAIN，都没有就不属于任何领域）
 const ADMISSION_MAJOR_DOMAIN = {};
 function admissionMajorDomain(key) { return ADMISSION_MAJOR_DOMAIN[key] || MAJOR_DOMAIN[key] || ''; }
+// 出愿专业 → 归属的本校专业（admission_majors.home_majors，可多个）。只用于老师可见性匹配，不改显示名、不改 admission_schools.major；
+// 没设置 = 用自身 key（和以前一样）
+const ADMISSION_MAJOR_HOME = {};
+function admissionMajorHomes(key) { const h = ADMISSION_MAJOR_HOME[key]; return h && h.length ? h : [key]; }
 // 老师"所在领域"：归谁管(managed_by)；没设就用负责专业(majors)所属领域
 function teacherAdmDomains(t) {
   const mb = (t && t.managed_by) || [];
@@ -1782,7 +1786,10 @@ function teacherScope(t, kind) {
     addDom(hr.domains, '班主任范围');
     mgr = false;
   }
-  if (kind === 'admission') [...sc.rangeMajors].forEach(k => { if (!ADMISSION_MAJORS[k]) sc.rangeMajors.delete(k); });
+  if (kind === 'admission') {   // 范围里只留「出愿专业本身」或「某个出愿专业归属的本校专业」
+    const homeSet = new Set([].concat(...Object.keys(ADMISSION_MAJOR_HOME).filter(k => ADMISSION_MAJORS[k]).map(k => ADMISSION_MAJOR_HOME[k])));
+    [...sc.rangeMajors].forEach(k => { if (!ADMISSION_MAJORS[k] && !homeSet.has(k)) sc.rangeMajors.delete(k); });
+  }
   const ex = (t.permissions && t.permissions.exclude_majors) || [];
   ex.forEach(m => expandGroupKey(m).forEach(k => sc.excluded.add(k)));
   sc.rangeMajors.forEach(k => { if (!sc.excluded.has(k)) sc.majors.add(k); });
@@ -1808,19 +1815,28 @@ function teacherScopeHasStudent(sc, s) {
 }
 const TEACHER_SCOPE_EMPTY_MSG = '还没有设置负责专业 / 负责范围，请联系管理员';
 // 出愿数据：老师能查看的出愿专业 key 列表
+// 出愿专业 k 的「本校专业集合」（归属设置；没设 = 自身）与老师范围取交集：命中即可看
 function teacherAdmAllowed(t) {
   const sc = teacherScope(t, 'admission');
   if (sc.all) return Object.keys(ADMISSION_MAJORS);
-  const out = new Set(sc.majors);
-  // 负责整个领域：出愿专业按所属领域算（领域下以后新增的出愿专业自动算在内）
-  if (sc.domains.size) Object.keys(ADMISSION_MAJORS).forEach(k => { if (!sc.excluded.has(k) && sc.domains.has(admissionMajorDomain(k))) out.add(k); });
+  const out = new Set();
+  Object.keys(ADMISSION_MAJORS).forEach(k => {
+    const homes = admissionMajorHomes(k);
+    if (homes.some(h => sc.majors.has(h))) { out.add(k); return; }
+    // 负责整个领域：按出愿专业所属领域、或归属本校专业所属领域算（领域下以后新增的专业自动算在内）
+    if (sc.domains.size && homes.some(h => !sc.excluded.has(h) && (sc.domains.has(MAJOR_DOMAIN[h]) || (h === k && sc.domains.has(admissionMajorDomain(k)))))) out.add(k);
+  });
   return [...out];
 }
 async function loadAdmissionMajorsFromDB() {
   try {
-    const rows = await sb('/rest/v1/admission_majors?select=key,label,domain&order=sort_order.asc,label.asc');
+    let rows;
+    try { rows = await sb('/rest/v1/admission_majors?select=key,label,domain,home_majors&order=sort_order.asc,label.asc', 'GET', null, { cache: 'no-store' }); }
+    catch (e) { rows = await sb('/rest/v1/admission_majors?select=key,label,domain&order=sort_order.asc,label.asc'); }   // home_majors 列还没建
     if (rows && rows.length) {
       Object.keys(ADMISSION_MAJORS).forEach(k => delete ADMISSION_MAJORS[k]);
+      Object.keys(ADMISSION_MAJOR_HOME).forEach(k => delete ADMISSION_MAJOR_HOME[k]);
+      rows.forEach(r => { if (r.key && Array.isArray(r.home_majors) && r.home_majors.length) ADMISSION_MAJOR_HOME[r.key] = r.home_majors.slice(); });
       Object.keys(ADMISSION_MAJOR_DOMAIN).forEach(k => delete ADMISSION_MAJOR_DOMAIN[k]);
       // 正式专业表来的领域不被出愿专业表覆盖：MAJOR_DOMAIN 只在还没有领域时才写
       rows.forEach(r => { if (r.key && r.label) { ADMISSION_MAJORS[r.key] = r.label; if (r.domain) { if (!MAJOR_DOMAIN[r.key]) MAJOR_DOMAIN[r.key] = r.domain; ADMISSION_MAJOR_DOMAIN[r.key] = r.domain; } } });
