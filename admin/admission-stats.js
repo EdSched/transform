@@ -14,6 +14,7 @@
 const AYS_APPLIED = ['applied', 'passed', 'failed_written', 'failed_interview', 'failed'];   // 算「已出愿」的志望校状态
 const AYS_SUMMER = [6, 7, 8, 9];
 const AYS_WINTER = [11, 12];     // 次年 1 月另算：归上一年冬
+const AYS_FIRST = '2025冬';     // 只统计 2025 冬季及以后的出愿期；更早的不统计，以后也不会录
 const AYS_OTHER = 'other';       // 未归期
 const AYS_PAGE = 30;
 const AYS = { loaded: false, plans: [], students: [], results: [], docs: [], sel: null, dom: '大学院文科', open: '', list: null, lim: AYS_PAGE, otherOpen: false, guessOpen: false, colOk: true, busy: false, S: null };
@@ -39,9 +40,11 @@ function aysTermKey(t) { return aysTermValid(t) ? t.slice(0, 4) + (t[4] === '夏
 function aysTermOptionsHtml(selected) {
   const y = new Date().getFullYear(), lo = Math.max(2025, y - 2); const list = [];
   for (let k = y; k >= lo; k--) list.push(k + '冬', k + '夏');
+  for (let i = list.length - 1; i >= 0; i--) if (!aysTermIn(list[i])) list.splice(i, 1);
   if (aysTermValid(selected) && !list.includes(selected)) list.push(selected);
   return list.map(t => `<option value="${t}"${t === selected ? ' selected' : ''}>${aysTermName(t)}</option>`).join('');
 }
+function aysTermIn(t) { return t === AYS_OTHER || aysTermKey(t) >= aysTermKey(AYS_FIRST); }   // 在统计范围内（未归期也算）
 function aysPersonKey(sid, name) { return sid ? 's:' + sid : 'n:' + String(name || '').trim(); }
 
 // ── 读数据 ──
@@ -129,6 +132,7 @@ function aysCompute() {
     const rec = { key: aysPersonKey(p.student_id), name: st.name || p.student_name, major: st.major || '', school: p.school_name, dept: p.faculty || '', date, period: p.application_period || '', status: p.status, planId: p.id };
     const t = aysTermOfDate(date);
     if (!t) { undated.push(rec); return; }
+    if (!aysTermIn(t)) return;   // 2025 冬以前的出愿不统计
     slot(t).apps.push(rec);
   });
   AYS.results.forEach(r => {
@@ -137,6 +141,7 @@ function aysCompute() {
     const sid = aysResultStudentId(r);
     if (!sid || !stuMap[sid] || !scopeStudent(stuMap[sid])) { noProfile.push(r); return; }   // 学生档案里没有的合格记录不统计（多是早年的数据）
     const tt = aysResultTerm(r);
+    if (!aysTermIn(tt.term)) return;   // 2025 冬以前的合格不统计
     slot(tt.term).pass.push({ key: aysPersonKey(aysResultStudentId(r) || r.student_id, r.student), name: r.student || '（未填）', major: r.our_major || '', school: r.univ, dept: r.dept || '', date: tt.plan ? aysPlanDate(tt.plan) : '', src: tt.src, term: tt.term, id: r.id, status: 'passed' });
   });
   slot(AYS_OTHER);
@@ -205,7 +210,7 @@ function aysRender() {
   </div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:var(--text-3)">出愿期（可多选）</span>${all.map(chip).join('') || '<span style="font-size:12px;color:var(--text-3)">没有可统计的出愿期</span>'}</div>
   <div style="font-size:11px;color:var(--text-3);line-height:1.6;margin-bottom:10px">
-    口径：只统计学生档案里有的学生（合格记录按学生 id 或唯一同名匹配档案）。出愿期 = 出愿年份 + 季节，按志望校的「标准化出愿日期」：6–9 月 = 当年夏季，11–12 月 = 当年冬季，次年 1 月算上一年冬季，其余月份归「未归期」由人工确认。合格挂在它所属的出愿期上（结果出在次年春天也属原出愿期），与合格实绩的「入学年度」栏无关。
+    口径：只统计 ${aysTermName(AYS_FIRST)}及以后的出愿期（更早的不统计）、且在学生档案里有的学生（合格记录按学生 id 或唯一同名匹配档案）。出愿期 = 出愿年份 + 季节，按志望校的「标准化出愿日期」：6–9 月 = 当年夏季，11–12 月 = 当年冬季，次年 1 月算上一年冬季，其余月份归「未归期」由人工确认。合格挂在它所属的出愿期上（结果出在次年春天也属原出愿期），与合格实绩的「入学年度」栏无关。
     出愿 = 志望校状态为已出愿 / 合格 / 不合格（只有志望、还没出愿的不算；没有标准化日期的用出愿期间原文临时推算；有合格记录但志望校里没算到的，按合格记录补记为出愿）。结果待出 = 状态仍为「已出愿」且没有对应合格记录。人数 = 去重学生，件数 = 志望校 / 合格记录条数；合格率 = 合格人数 ÷ 出愿人数。范围：${aysEsc(AYS.dom)}。
   </div>`;
   if (!AYS.colOk) h += `<div style="padding:8px 12px;background:#fdecea;border:1px solid #e8b4ae;border-radius:6px;font-size:12px;margin-bottom:8px">合格实绩表还没有 apply_term 列（需要先执行 seed/admission_apply_term.sql），目前出愿期只按志望校匹配推算，不能手动指定、不能回填。</div>`;
@@ -348,8 +353,9 @@ function aysBackfillPlan() {
   const res = { write: [], noPlan: [], otherMonth: [], has: 0 };
   AYS.results.forEach(r => {
     if (aysTermValid(r.apply_term)) { res.has++; return; }
+    if (!r.id) return;
     const sid = aysResultStudentId(r), p = sid && aysMatchPlan(AYS.plans.filter(x => x.student_id === sid), r.univ, r.dept), t = p && aysTermOfDate(aysPlanDate(p));
-    if (!t) res.noPlan.push(r); else if (t === AYS_OTHER) res.otherMonth.push(r); else res.write.push({ r, term: t });
+    if (!t) res.noPlan.push(r); else if (t === AYS_OTHER) res.otherMonth.push(r); else if (!aysTermIn(t)) res.old = (res.old || 0) + 1; else res.write.push({ r, term: t });
   });
   return res;
 }
@@ -366,6 +372,7 @@ function aysBackfillPreview() {
     匹配到志望校、可写入：<b>${b.write.length}</b> 条${detail ? `（${detail}）` : ''}<br>
     匹配不到志望校 / 志望校没有出愿日期：<b>${b.noPlan.length}</b> 条（留空，由人手选）<br>
     匹配到但出愿月份不在夏冬季：<b>${b.otherMonth.length}</b> 条（留空，人工确认）<br>
+    早于 ${aysTermName(AYS_FIRST)}、不统计也不写入：<b>${b.old || 0}</b> 条<br>
     已有出愿期、不覆盖：<b>${b.has}</b> 条<br>
     <div style="margin-top:12px;text-align:right"><button class="btn btn-secondary" onclick="document.getElementById('ays-bf').remove()">取消</button>
     <button class="btn btn-primary" id="ays-bf-go" ${b.write.length ? '' : 'disabled'} onclick="aysBackfillRun()">确认写入 ${b.write.length} 条</button></div></div>`;
