@@ -370,7 +370,7 @@ ${raScopeHint()}
       </div>
       <div class="field">
         <label>出愿期（不选 = 按志望校自动带出）</label>
-        <select id="f-term"><option value="">自动 / 不填</option>${typeof aysTermOptionsHtml === 'function' ? aysTermOptionsHtml() : ''}</select>
+        <select id="f-term"><option value="">自动 / 不填</option>${typeof aysTermOptionsHtml === 'function' ? aysTermOptionsHtml('') : ''}</select>
       </div>
       <div class="field">
         <label>系統 *</label>

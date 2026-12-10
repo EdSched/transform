@@ -16,7 +16,7 @@ const AYS_SUMMER = [6, 7, 8, 9];
 const AYS_WINTER = [11, 12];     // 次年 1 月另算：归上一年冬
 const AYS_OTHER = 'other';       // 未归期
 const AYS_PAGE = 30;
-const AYS = { loaded: false, plans: [], students: [], results: [], docs: [], sel: null, dom: '大学院文科', open: '', list: null, lim: AYS_PAGE, otherOpen: false, colOk: true, busy: false, S: null };
+const AYS = { loaded: false, plans: [], students: [], results: [], docs: [], sel: null, dom: '大学院文科', open: '', list: null, lim: AYS_PAGE, otherOpen: false, guessOpen: false, colOk: true, busy: false, S: null };
 
 function aysEsc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
 function aysDomOfMajor(k) { return !k ? '' : (isMajorGroup(k) ? groupDomain(k) : (MAJOR_DOMAIN[k] || '')); }
@@ -35,11 +35,12 @@ function aysTermOfDate(d) {
   return AYS_OTHER;
 }
 function aysTermKey(t) { return aysTermValid(t) ? t.slice(0, 4) + (t[4] === '夏' ? '1' : '2') : '9999'; }
-// 录入表单用：出愿期下拉的 option（前 3 年 ～ 明年）
-function aysTermOptionsHtml() {
-  const y = new Date().getFullYear(); let h = '';
-  for (let k = y + 1; k >= y - 3; k--) h += `<option value="${k}冬">${k}年冬季</option><option value="${k}夏">${k}年夏季</option>`;
-  return h;
+// 出愿期下拉的 option：从 2025 年起、最多回溯 2 年（到了 2028 年就是 2026–2028），当前年份排最前；selected 不在范围内时补上
+function aysTermOptionsHtml(selected) {
+  const y = new Date().getFullYear(), lo = Math.max(2025, y - 2); const list = [];
+  for (let k = y; k >= lo; k--) list.push(k + '冬', k + '夏');
+  if (aysTermValid(selected) && !list.includes(selected)) list.push(selected);
+  return list.map(t => `<option value="${t}"${t === selected ? ' selected' : ''}>${aysTermName(t)}</option>`).join('');
 }
 function aysPersonKey(sid, name) { return sid ? 's:' + sid : 'n:' + String(name || '').trim(); }
 
@@ -79,7 +80,7 @@ function aysPlanDate(p) {
   if (p.apply_date) return p.apply_date;   // 优先用已存的标准化出愿日期；老数据没有就从出愿期间原文临时推算（不写库）
   return (typeof spApplyDate === 'function' && p.application_period) ? (spApplyDate(p.application_period, p.created_at || new Date()) || '') : '';
 }
-// 合格记录的出愿期：{ term, src: 'saved'|'plan'|'none', plan }
+// 合格记录的出愿期：{ term, src: 'saved'(已存) | 'plan'(志望校日期) | 'guess'(按录入日期推定) | 'none', plan }
 function aysResultTerm(r) {
   if (aysTermValid(r.apply_term)) return { term: r.apply_term, src: 'saved' };
   const sid = aysResultStudentId(r);
@@ -88,6 +89,12 @@ function aysResultTerm(r) {
     const t = p && aysTermOfDate(aysPlanDate(p));
     if (t && t !== AYS_OTHER) return { term: t, src: 'plan', plan: p };
     if (t === AYS_OTHER) return { term: AYS_OTHER, src: 'plan', plan: p };
+  }
+  // 志望校里查不到：按合格记录的录入日期推定——4–11 月 = 当年夏季；12 月–次年 3 月 = 冬季（1–3 月算上一年）。只是推定，页面里单独列出来供核对
+  const d = new Date(r.created_at);
+  if (!isNaN(d)) {
+    const y = d.getFullYear(), mo = d.getMonth() + 1;
+    return { term: mo >= 4 && mo <= 11 ? y + '夏' : (mo === 12 ? y : y - 1) + '冬', src: 'guess' };
   }
   return { term: AYS_OTHER, src: 'none' };
 }
@@ -128,7 +135,7 @@ function aysCompute() {
     const rdom = (r.our_major && aysDomOfMajor(r.our_major)) || pstTrackDomain('grad', r.track) || '';
     if (rdom !== dom) return;
     const tt = aysResultTerm(r);
-    slot(tt.term).pass.push({ key: aysPersonKey(aysResultStudentId(r) || r.student_id, r.student), name: r.student || '（未填）', major: r.our_major || '', school: r.univ, dept: r.dept || '', date: tt.plan ? aysPlanDate(tt.plan) : '', src: tt.src, id: r.id, status: 'passed' });
+    slot(tt.term).pass.push({ key: aysPersonKey(aysResultStudentId(r) || r.student_id, r.student), name: r.student || '（未填）', major: r.our_major || '', school: r.univ, dept: r.dept || '', date: tt.plan ? aysPlanDate(tt.plan) : '', src: tt.src, term: tt.term, id: r.id, status: 'passed' });
   });
   slot(AYS_OTHER);
   // 合格的前提是出愿过：合格记录对应的学校如果志望校里没算到出愿，按合格记录补一条出愿（同一出愿期）
@@ -144,7 +151,8 @@ function aysCompute() {
   // 结果待出：状态仍是「已出愿」、且没有对应合格记录
   Object.keys(T).forEach(t => { T[t].wait = T[t].apps.filter(r => r.status === 'applied' && !passKeys.has(sk(r))); });
   const stillUndated = undated.filter(u => !seen.has(sk(u)));
-  return { T, undated: stillUndated };
+  const guess = [].concat(...Object.values(T).map(g => g.pass)).filter(r => r.src === 'guess').sort((a, b) => aysTermKey(a.term).localeCompare(aysTermKey(b.term)));
+  return { T, undated: stillUndated, guess };
 }
 function aysTerms(S) { return Object.keys(S.T).filter(t => t !== AYS_OTHER && (S.T[t].apps.length || S.T[t].pass.length)).sort((a, b) => aysTermKey(a).localeCompare(aysTermKey(b))); }
 function aysPeople(list) { return new Set(list.map(x => x.key)).size; }
@@ -205,6 +213,7 @@ function aysRender() {
     <div style="font-size:10px;color:var(--text-3);margin-bottom:10px">对账：${AYS.dom}合格记录共 ${passAll.length} 件 = 各出愿期 ${passAll.length - passOther.length} 件 + 未归期 ${passOther.length} 件。同一人跨出愿期出愿 / 合格，合计里只算 1 人，所以合计人数可能小于各期之和；件数一定相等。</div>`;
   if (AYS.open && AYS.open !== AYS_OTHER && AYS.sel.includes(AYS.open)) h += aysDetailHtml(AYS.open, S);
   if (AYS.list) h += aysListHtml(S);
+  h += aysGuessHtml(S);
   h += aysOtherHtml(S);
   h += '</div>';
   mc.innerHTML = h;
@@ -268,7 +277,7 @@ function aysOtherHtml(S) {
     h += `<div style="font-size:11px;color:var(--text-3);margin:6px 0">合格记录没匹配到志望校 / 志望校出愿月份不在夏冬季时列在这里；选出愿期会写进该合格记录的 apply_term（不改志望校）。</div>`;
     h += `<div style="font-size:12px;font-weight:600;margin:6px 0 2px">合格记录（${o.pass.length}）</div><table style="border-collapse:collapse;width:100%"><tr><th style="${th}">学生</th><th style="${th}">学校</th><th style="${th}">研究科</th><th style="${th}">指定出愿期</th></tr>
       ${o.pass.slice(0, lim).map(r => `<tr><td style="${td}">${aysEsc(r.name)}</td><td style="${td}">${aysEsc(r.school)}</td><td style="${td}">${aysEsc(r.dept)}</td>
-        <td style="${td}"><select onchange="aysSetTerm('${aysEsc(r.id)}',this.value,this)" style="font-size:11px;padding:2px 4px"><option value="">未指定</option>${aysTermOptionsHtml()}</select></td></tr>`).join('')}</table>
+        <td style="${td}"><select onchange="aysSetTerm('${aysEsc(r.id)}',this.value,this)" style="font-size:11px;padding:2px 4px"><option value="">未指定</option>${aysTermOptionsHtml('')}</select></td></tr>`).join('')}</table>
       ${o.pass.length > lim ? `<div style="text-align:center;margin-top:4px"><a href="javascript:void(0)" onclick="AYS.lim+=AYS_PAGE;aysRender()" style="font-size:12px">加载更多（还有 ${o.pass.length - lim} 条）</a></div>` : ''}`;
     h += `<div style="font-size:12px;font-weight:600;margin:10px 0 2px">出愿志望校：月份不在夏冬季（${o.apps.length}）</div><table style="border-collapse:collapse;width:100%"><tr><th style="${th}">学生</th><th style="${th}">学校</th><th style="${th}">研究科</th><th style="${th}">出愿日期</th><th style="${th}">出愿期间原文</th></tr>
       ${o.apps.slice(0, lim).map(r => `<tr><td style="${td}">${aysEsc(r.name)}</td><td style="${td}">${aysEsc(r.school)}</td><td style="${td}">${aysEsc(r.dept)}</td><td style="${td}">${aysEsc(r.date)}</td><td style="${td}">${aysEsc(r.period)}</td></tr>`).join('')}</table>
@@ -279,15 +288,57 @@ function aysOtherHtml(S) {
   }
   return h + '</div>';
 }
+// 「按录入日期推定」：没有存出愿期、志望校也匹配不到的合格记录，先按录入日期归期；这里逐条核对，不对的直接改
+function aysGuessHtml(S) {
+  const g = S.guess; if (!g.length) return '';
+  const th = 'text-align:left;padding:4px 8px;border-bottom:1px solid var(--border);font-size:11px;color:var(--text-3)';
+  const td = 'padding:4px 8px;border-bottom:1px solid var(--border-light,#eee);font-size:12px';
+  let h = `<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:12px">
+    <div style="cursor:pointer;font-size:12px;font-weight:600" onclick="AYS.guessOpen=!AYS.guessOpen;aysRender()">按录入日期推定出愿期的合格记录（${g.length} 条，请核对）${AYS.guessOpen ? ' ▾' : ' ▸'}</div>`;
+  if (AYS.guessOpen) {
+    const r2 = AYS.results; const created = id => { const r = r2.find(x => String(x.id) === String(id)); return r && r.created_at ? String(r.created_at).slice(0, 10) : ''; };
+    h += `<div style="font-size:11px;color:var(--text-3);margin:6px 0">这些记录没存出愿期、志望校里也匹配不到，所以按录入日期推定：4–11 月 = 当年夏季，12 月–次年 3 月 = 冬季。录入日期不一定等于出愿时间（批量导入的会不准），不对的在右边改；改好后会存进记录。
+      <button class="btn btn-secondary" style="margin-left:6px" onclick="aysGuessSaveAll()">把全部推定值写入记录（确认无误后）</button></div>
+      <table style="border-collapse:collapse;width:100%"><tr><th style="${th}">学生</th><th style="${th}">学校</th><th style="${th}">研究科</th><th style="${th}">录入日期</th><th style="${th}">出愿期</th></tr>
+      ${g.slice(0, AYS.lim).map(r => `<tr><td style="${td}">${aysEsc(r.name)}</td><td style="${td}">${aysEsc(r.school)}</td><td style="${td}">${aysEsc(r.dept)}</td><td style="${td}">${aysEsc(created(r.id))}</td>
+        <td style="${td}"><select onchange="aysSetTerm('${aysEsc(r.id)}',this.value,this)" style="font-size:11px;padding:2px 4px">${aysTermOptionsHtml(r.term)}</select></td></tr>`).join('')}</table>
+      ${g.length > AYS.lim ? `<div style="text-align:center;margin-top:4px"><a href="javascript:void(0)" onclick="AYS.lim+=AYS_PAGE;aysRender()" style="font-size:12px">加载更多（还有 ${g.length - AYS.lim} 条）</a></div>` : ''}`;
+  }
+  return h + '</div>';
+}
+async function aysGuessSaveAll() {
+  if (!AYS.colOk) { alert('请先执行 seed/admission_apply_term.sql'); return; }
+  const g = AYS.S.guess.filter(r => r.id); if (!g.length || AYS.busy) return;
+  if (!confirm(`把这 ${g.length} 条按录入日期推定的出愿期写入合格记录？（只写还没有出愿期的，不覆盖已有值）`)) return;
+  AYS.busy = true; let ok = 0, fail = 0;
+  for (const r of g) {
+    try {
+      const got = await aysPatchTerm(`id=eq.${encodeURIComponent(r.id)}&apply_term=is.null`, r.term);
+      if (got.length) { ok++; const x = AYS.results.find(y => String(y.id) === String(r.id)); if (x) x.apply_term = r.term; } else fail++;
+    } catch (e) { fail++; }
+  }
+  AYS.busy = false;
+  alert(`写入 ${ok} 条${fail ? `，${fail} 条没写成（没有权限、已被填过或网络问题，可以再点一次）` : ''}`);
+  AYS.sel = null; aysRender();
+}
+// 写 apply_term；网络瞬断（Failed to fetch）自动重试一次
+async function aysPatchTerm(filter, term) {
+  try { return await raWriteChecked('admission_results', filter, 'PATCH', { apply_term: term }); }
+  catch (e) {
+    if (!/Failed to fetch|NetworkError|Load failed/i.test(String(e && e.message))) throw e;
+    await new Promise(r => setTimeout(r, 800));
+    return await raWriteChecked('admission_results', filter, 'PATCH', { apply_term: term });
+  }
+}
 async function aysSetTerm(id, val, el) {
   if (!val) return;
   if (!AYS.colOk) { alert('请先执行 seed/admission_apply_term.sql（给合格实绩表加 apply_term 列）'); el.value = ''; return; }
   try {
-    const got = await raWriteChecked('admission_results', `id=eq.${encodeURIComponent(id)}`, 'PATCH', { apply_term: val });
+    const got = await aysPatchTerm(`id=eq.${encodeURIComponent(id)}`, val);
     if (!got.length) throw new Error('没有改到任何行（可能没有权限）');
     const r = AYS.results.find(x => String(x.id) === String(id)); if (r) r.apply_term = val;
     AYS.sel = null; aysRender();
-  } catch (e) { alert('保存失败：' + (e.message || e)); el.value = ''; }
+  } catch (e) { const m = String((e && e.message) || e); alert('保存失败：' + (/Failed to fetch|NetworkError|Load failed/i.test(m) ? '网络请求没发出去（网络不稳或被拦截），请检查网络后再选一次' : m)); el.value = ''; }
 }
 
 // ── 按志望校批量回填：先预览，确认后才写；不覆盖已有值 ──
@@ -367,7 +418,7 @@ async function aysExport() {
     aysSheet(X, wb, (t + '专业明细'), aoa, [24, 10, 10, 10, 10, 12, 10]);
   });
   const terms = sel.concat([AYS_OTHER]);
-  const list = (kind) => { const aoa = [['出愿期', '学生', '专业', '学校', '研究科', '出愿日期', kind === 'pass' ? '出愿期来源' : '']]; terms.forEach(t => (S.T[t][kind] || []).forEach(r => aoa.push([aysTermName(t), r.name, aysMajorLabel(r.major), r.school, r.dept, r.date, kind === 'pass' ? ({ saved: '记录里已存', plan: '志望校推算', none: '未匹配' })[r.src] : '']))); return aoa; };
+  const list = (kind) => { const aoa = [['出愿期', '学生', '专业', '学校', '研究科', '出愿日期', kind === 'pass' ? '出愿期来源' : '']]; terms.forEach(t => (S.T[t][kind] || []).forEach(r => aoa.push([aysTermName(t), r.name, aysMajorLabel(r.major), r.school, r.dept, r.date, kind === 'pass' ? ({ saved: '记录里已存', plan: '志望校推算', guess: '按录入日期推定', none: '未匹配' })[r.src] : '']))); return aoa; };
   aysSheet(X, wb, '名单-出愿', list('apps'), [12, 14, 16, 22, 22, 12, 4]);
   aysSheet(X, wb, '名单-合格', list('pass'), [12, 14, 16, 22, 22, 12, 12]);
   aysSheet(X, wb, '名单-结果待出', list('wait'), [12, 14, 16, 22, 22, 12, 4]);
