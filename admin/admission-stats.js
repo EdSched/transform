@@ -15,6 +15,7 @@ const AYS_APPLIED = ['applied', 'passed', 'failed_written', 'failed_interview', 
 const AYS_SUMMER = [6, 7, 8, 9];
 const AYS_WINTER = [11, 12];     // 次年 1 月另算：归上一年冬
 const AYS_FIRST = '2025冬';     // 只统计 2025 冬季及以后的出愿期；更早的不统计，以后也不会录
+const AYS_PAST = '过往';        // 手动标记：早期合格、后来才补录的记录，不属于任何统计出愿期，不统计
 const AYS_OTHER = 'other';       // 未归期
 const AYS_PAGE = 30;
 const AYS = { loaded: false, plans: [], students: [], results: [], docs: [], sel: null, dom: '大学院文科', open: '', list: null, lim: AYS_PAGE, otherOpen: false, guessOpen: false, colOk: true, busy: false, S: null };
@@ -24,6 +25,7 @@ function aysDomOfMajor(k) { return !k ? '' : (isMajorGroup(k) ? groupDomain(k) :
 function aysMajorLabel(k) { return k ? majorLabel(k) : '未填专业'; }
 // 出愿期：'2025冬' / '2026夏'；'2025冬' → '2025年冬季'
 function aysTermName(t) { return t === AYS_OTHER ? '未归期' : /^\d{4}[夏冬]$/.test(t) ? t.slice(0, 4) + '年' + (t[4] === '夏' ? '夏季' : '冬季') : String(t || ''); }
+function aysTermSaved(t) { return aysTermValid(t) || t === AYS_PAST; }   // 记录里已存了值（含「过往」）
 function aysTermValid(t) { return /^\d{4}[夏冬]$/.test(String(t || '')); }
 // 'YYYY-MM-DD' → 出愿期 '2025冬'；没有日期 = null；月份不在夏冬 = 'other'
 function aysTermOfDate(d) {
@@ -42,7 +44,7 @@ function aysTermOptionsHtml(selected) {
   for (let k = y; k >= lo; k--) list.push(k + '冬', k + '夏');
   for (let i = list.length - 1; i >= 0; i--) if (!aysTermIn(list[i])) list.splice(i, 1);
   if (aysTermValid(selected) && !list.includes(selected)) list.push(selected);
-  return list.map(t => `<option value="${t}"${t === selected ? ' selected' : ''}>${aysTermName(t)}</option>`).join('');
+  return list.map(t => `<option value="${t}"${t === selected ? ' selected' : ''}>${aysTermName(t)}</option>`).join('') + `<option value="${AYS_PAST}"${selected === AYS_PAST ? ' selected' : ''}>过往数据（不统计）</option>`;
 }
 function aysTermIn(t) { return t === AYS_OTHER || aysTermKey(t) >= aysTermKey(AYS_FIRST); }   // 在统计范围内（未归期也算）
 function aysPersonKey(sid, name) { return sid ? 's:' + sid : 'n:' + String(name || '').trim(); }
@@ -85,6 +87,7 @@ function aysPlanDate(p) {
 }
 // 合格记录的出愿期：{ term, src: 'saved'(已存) | 'plan'(志望校日期) | 'guess'(按录入日期推定) | 'none', plan }
 function aysResultTerm(r) {
+  if (r.apply_term === AYS_PAST) return { term: AYS_PAST, src: 'saved' };
   if (aysTermValid(r.apply_term)) return { term: r.apply_term, src: 'saved' };
   const sid = aysResultStudentId(r);
   if (sid) {
@@ -123,7 +126,7 @@ function aysCompute() {
   const stuMap = {}; AYS.students.forEach(s => { stuMap[s.id] = s; });
   const T = {};   // term → { apps: [], pass: [] }
   const slot = t => (T[t] = T[t] || { apps: [], pass: [] });
-  const undated = [], noProfile = [];
+  const undated = [], noProfile = []; let past = 0;
   AYS.plans.forEach(p => {
     if (!AYS_APPLIED.includes(p.status)) return;
     const st = stuMap[p.student_id];
@@ -141,6 +144,7 @@ function aysCompute() {
     const sid = aysResultStudentId(r);
     if (!sid || !stuMap[sid] || !scopeStudent(stuMap[sid])) { noProfile.push(r); return; }   // 学生档案里没有的合格记录不统计（多是早年的数据）
     const tt = aysResultTerm(r);
+    if (tt.term === AYS_PAST) { past++; return; }   // 手动标为过往数据
     if (!aysTermIn(tt.term)) return;   // 2025 冬以前的合格不统计
     slot(tt.term).pass.push({ key: aysPersonKey(aysResultStudentId(r) || r.student_id, r.student), name: r.student || '（未填）', major: r.our_major || '', school: r.univ, dept: r.dept || '', date: tt.plan ? aysPlanDate(tt.plan) : '', src: tt.src, term: tt.term, id: r.id, status: 'passed' });
   });
@@ -159,7 +163,7 @@ function aysCompute() {
   Object.keys(T).forEach(t => { T[t].wait = T[t].apps.filter(r => r.status === 'applied' && !passKeys.has(sk(r))); });
   const stillUndated = undated.filter(u => !seen.has(sk(u)));
   const guess = [].concat(...Object.values(T).map(g => g.pass)).filter(r => r.src === 'guess').sort((a, b) => aysTermKey(a.term).localeCompare(aysTermKey(b.term)));
-  return { T, undated: stillUndated, guess, noProfile };
+  return { T, undated: stillUndated, guess, noProfile, past };
 }
 function aysTerms(S) { return Object.keys(S.T).filter(t => t !== AYS_OTHER && (S.T[t].apps.length || S.T[t].pass.length)).sort((a, b) => aysTermKey(a).localeCompare(aysTermKey(b))); }
 function aysPeople(list) { return new Set(list.map(x => x.key)).size; }
@@ -217,7 +221,7 @@ function aysRender() {
   const otherN = S.T[AYS_OTHER].apps.length + passOther.length;
   if (otherN || S.undated.length) h += `<div style="padding:8px 12px;background:#fff7e0;border:1px solid #e8d9a8;border-radius:6px;font-size:12px;margin-bottom:8px">有 ${passOther.length} 条合格记录和 ${S.T[AYS_OTHER].apps.length} 条出愿记录归不了出愿期（没匹配到志望校 / 出愿月份不在夏冬季）${S.undated.length ? `，另有 ${S.undated.length} 条已出愿的志望校没有出愿日期` : ''}，请在下面「未归期」里人工确认，可以直接指定出愿期。</div>`;
   h += `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">${AYS.sel.map(t => aysCardHtml(t, S, aysTermName(t), AYS.open === t)).join('')}${AYS.sel.length > 1 ? aysCardHtml('*', S, '所选出愿期合计', false) : ''}</div>
-    <div style="font-size:10px;color:var(--text-3);margin-bottom:10px">对账：${AYS.dom}学生档案里有的合格记录共 ${passAll.length} 件 = 各出愿期 ${passAll.length - passOther.length} 件 + 未归期 ${passOther.length} 件；另有 ${S.noProfile.length} 条合格记录在学生档案里找不到对应学生（没填名字 / 已不在档案 / 同名多人），不计入统计。同一人跨出愿期出愿 / 合格，合计里只算 1 人，所以合计人数可能小于各期之和；件数一定相等。</div>`;
+    <div style="font-size:10px;color:var(--text-3);margin-bottom:10px">对账：${AYS.dom}学生档案里有的合格记录共 ${passAll.length} 件 = 各出愿期 ${passAll.length - passOther.length} 件 + 未归期 ${passOther.length} 件；另有 ${S.noProfile.length} 条合格记录在学生档案里找不到对应学生（没填名字 / 已不在档案 / 同名多人），不计入统计${S.past ? `；另有 ${S.past} 条手动标为「过往数据」，也不计入` : ''}。同一人跨出愿期出愿 / 合格，合计里只算 1 人，所以合计人数可能小于各期之和；件数一定相等。</div>`;
   if (AYS.open && AYS.open !== AYS_OTHER && AYS.sel.includes(AYS.open)) h += aysDetailHtml(AYS.open, S);
   if (AYS.list) h += aysListHtml(S);
   h += aysGuessHtml(S);
@@ -352,7 +356,7 @@ async function aysSetTerm(id, val, el) {
 function aysBackfillPlan() {
   const res = { write: [], noPlan: [], otherMonth: [], has: 0 };
   AYS.results.forEach(r => {
-    if (aysTermValid(r.apply_term)) { res.has++; return; }
+    if (aysTermSaved(r.apply_term)) { res.has++; return; }
     if (!r.id) return;
     const sid = aysResultStudentId(r), p = sid && aysMatchPlan(AYS.plans.filter(x => x.student_id === sid), r.univ, r.dept), t = p && aysTermOfDate(aysPlanDate(p));
     if (!t) res.noPlan.push(r); else if (t === AYS_OTHER) res.otherMonth.push(r); else if (!aysTermIn(t)) res.old = (res.old || 0) + 1; else res.write.push({ r, term: t });
