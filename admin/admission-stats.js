@@ -120,7 +120,7 @@ function aysCompute() {
   const stuMap = {}; AYS.students.forEach(s => { stuMap[s.id] = s; });
   const T = {};   // term → { apps: [], pass: [] }
   const slot = t => (T[t] = T[t] || { apps: [], pass: [] });
-  const undated = [];
+  const undated = [], noProfile = [];
   AYS.plans.forEach(p => {
     if (!AYS_APPLIED.includes(p.status)) return;
     const st = stuMap[p.student_id];
@@ -134,6 +134,8 @@ function aysCompute() {
   AYS.results.forEach(r => {
     const rdom = (r.our_major && aysDomOfMajor(r.our_major)) || pstTrackDomain('grad', r.track) || '';
     if (rdom !== dom) return;
+    const sid = aysResultStudentId(r);
+    if (!sid || !stuMap[sid] || !scopeStudent(stuMap[sid])) { noProfile.push(r); return; }   // 学生档案里没有的合格记录不统计（多是早年的数据）
     const tt = aysResultTerm(r);
     slot(tt.term).pass.push({ key: aysPersonKey(aysResultStudentId(r) || r.student_id, r.student), name: r.student || '（未填）', major: r.our_major || '', school: r.univ, dept: r.dept || '', date: tt.plan ? aysPlanDate(tt.plan) : '', src: tt.src, term: tt.term, id: r.id, status: 'passed' });
   });
@@ -152,7 +154,7 @@ function aysCompute() {
   Object.keys(T).forEach(t => { T[t].wait = T[t].apps.filter(r => r.status === 'applied' && !passKeys.has(sk(r))); });
   const stillUndated = undated.filter(u => !seen.has(sk(u)));
   const guess = [].concat(...Object.values(T).map(g => g.pass)).filter(r => r.src === 'guess').sort((a, b) => aysTermKey(a.term).localeCompare(aysTermKey(b.term)));
-  return { T, undated: stillUndated, guess };
+  return { T, undated: stillUndated, guess, noProfile };
 }
 function aysTerms(S) { return Object.keys(S.T).filter(t => t !== AYS_OTHER && (S.T[t].apps.length || S.T[t].pass.length)).sort((a, b) => aysTermKey(a).localeCompare(aysTermKey(b))); }
 function aysPeople(list) { return new Set(list.map(x => x.key)).size; }
@@ -203,14 +205,14 @@ function aysRender() {
   </div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:var(--text-3)">出愿期（可多选）</span>${all.map(chip).join('') || '<span style="font-size:12px;color:var(--text-3)">没有可统计的出愿期</span>'}</div>
   <div style="font-size:11px;color:var(--text-3);line-height:1.6;margin-bottom:10px">
-    口径：出愿期 = 出愿年份 + 季节，按志望校的「标准化出愿日期」：6–9 月 = 当年夏季，11–12 月 = 当年冬季，次年 1 月算上一年冬季，其余月份归「未归期」由人工确认。合格挂在它所属的出愿期上（结果出在次年春天也属原出愿期），与合格实绩的「入学年度」栏无关。
+    口径：只统计学生档案里有的学生（合格记录按学生 id 或唯一同名匹配档案）。出愿期 = 出愿年份 + 季节，按志望校的「标准化出愿日期」：6–9 月 = 当年夏季，11–12 月 = 当年冬季，次年 1 月算上一年冬季，其余月份归「未归期」由人工确认。合格挂在它所属的出愿期上（结果出在次年春天也属原出愿期），与合格实绩的「入学年度」栏无关。
     出愿 = 志望校状态为已出愿 / 合格 / 不合格（只有志望、还没出愿的不算；没有标准化日期的用出愿期间原文临时推算；有合格记录但志望校里没算到的，按合格记录补记为出愿）。结果待出 = 状态仍为「已出愿」且没有对应合格记录。人数 = 去重学生，件数 = 志望校 / 合格记录条数；合格率 = 合格人数 ÷ 出愿人数。范围：${aysEsc(AYS.dom)}。
   </div>`;
   if (!AYS.colOk) h += `<div style="padding:8px 12px;background:#fdecea;border:1px solid #e8b4ae;border-radius:6px;font-size:12px;margin-bottom:8px">合格实绩表还没有 apply_term 列（需要先执行 seed/admission_apply_term.sql），目前出愿期只按志望校匹配推算，不能手动指定、不能回填。</div>`;
   const otherN = S.T[AYS_OTHER].apps.length + passOther.length;
   if (otherN || S.undated.length) h += `<div style="padding:8px 12px;background:#fff7e0;border:1px solid #e8d9a8;border-radius:6px;font-size:12px;margin-bottom:8px">有 ${passOther.length} 条合格记录和 ${S.T[AYS_OTHER].apps.length} 条出愿记录归不了出愿期（没匹配到志望校 / 出愿月份不在夏冬季）${S.undated.length ? `，另有 ${S.undated.length} 条已出愿的志望校没有出愿日期` : ''}，请在下面「未归期」里人工确认，可以直接指定出愿期。</div>`;
   h += `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">${AYS.sel.map(t => aysCardHtml(t, S, aysTermName(t), AYS.open === t)).join('')}${AYS.sel.length > 1 ? aysCardHtml('*', S, '所选出愿期合计', false) : ''}</div>
-    <div style="font-size:10px;color:var(--text-3);margin-bottom:10px">对账：${AYS.dom}合格记录共 ${passAll.length} 件 = 各出愿期 ${passAll.length - passOther.length} 件 + 未归期 ${passOther.length} 件。同一人跨出愿期出愿 / 合格，合计里只算 1 人，所以合计人数可能小于各期之和；件数一定相等。</div>`;
+    <div style="font-size:10px;color:var(--text-3);margin-bottom:10px">对账：${AYS.dom}学生档案里有的合格记录共 ${passAll.length} 件 = 各出愿期 ${passAll.length - passOther.length} 件 + 未归期 ${passOther.length} 件；另有 ${S.noProfile.length} 条合格记录在学生档案里找不到对应学生（没填名字 / 已不在档案 / 同名多人），不计入统计。同一人跨出愿期出愿 / 合格，合计里只算 1 人，所以合计人数可能小于各期之和；件数一定相等。</div>`;
   if (AYS.open && AYS.open !== AYS_OTHER && AYS.sel.includes(AYS.open)) h += aysDetailHtml(AYS.open, S);
   if (AYS.list) h += aysListHtml(S);
   h += aysGuessHtml(S);
