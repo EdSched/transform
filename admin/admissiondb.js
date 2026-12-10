@@ -684,14 +684,30 @@ function admMajorMgrRender() {
       </div>
     </div>`}
 
-    <div style="font-size:12px;font-weight:600;margin-bottom:8px">已有出愿专业（${cur.length}）</div>
+    <div style="font-size:12px;font-weight:600;margin-bottom:4px">已有出愿专业（${cur.length}）</div>
+    <div style="font-size:10px;color:var(--text-3);margin-bottom:8px">「归属本校专业」：老师按这里的本校专业看到该出愿专业的数据（例：東洋史 → 历史学）。不设置 = 按自身名称匹配。显示名不变。</div>
     <div style="display:flex;flex-direction:column;gap:5px">
-      ${cur.length ? cur.map(([k, v]) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--border-light);border-radius:4px">
-        <span style="font-size:12px;font-weight:500">${adbEsc(v)}</span>
-        <span style="font-size:10px;color:var(--text-3)">${adbEsc(k)}</span>
-        ${isAdmin ? `<button class="btn btn-outline btn-sm" style="margin-left:auto;color:#a33" onclick="admMajorDelete('${adbEsc(k)}','${adbEsc(v)}')">移除</button>` : ''}
-      </div>`).join('') : '<div style="font-size:11px;color:var(--text-3)">暂无</div>'}
+      ${cur.length ? cur.map(([k, v]) => {
+        const homes = ADMISSION_MAJOR_HOME[k] || [];
+        const opts = Object.keys(typeof MAJORS !== 'undefined' ? MAJORS : {}).filter(x => !isMajorGroup(x) && !homes.includes(x)).sort((a, b) => String(MAJORS[a]).localeCompare(String(MAJORS[b])));
+        return `<div style="padding:6px 10px;border:1px solid var(--border-light);border-radius:4px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:12px;font-weight:500">${adbEsc(v)}</span>
+          <span style="font-size:10px;color:var(--text-3)">${adbEsc(k)}</span>
+          ${isAdmin ? `<button class="btn btn-outline btn-sm" style="margin-left:auto;color:#a33" onclick="admMajorDelete('${adbEsc(k)}','${adbEsc(v)}')">移除</button>` : ''}
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px">
+          <span style="font-size:10px;color:var(--text-3)">归属本校专业：</span>
+          ${homes.length ? homes.map(h => `<span class="filter-chip active" style="cursor:default">${adbEsc((typeof MAJORS !== 'undefined' && MAJORS[h]) || h)}${isAdmin ? ` <span style="cursor:pointer;margin-left:4px" onclick="admMajorHomeSet('${adbEsc(k)}','${adbEsc(h)}',false)">✕</span>` : ''}</span>`).join('') : '<span style="font-size:10px;color:var(--text-3)">未设置（按自身名称）</span>'}
+          ${isAdmin ? `<select style="padding:3px 6px;border:1px solid var(--border);border-radius:4px;font-size:11px" onchange="admMajorHomeSet('${adbEsc(k)}',this.value,true)"><option value="">＋ 添加归属…</option>${opts.map(x => `<option value="${adbEsc(x)}">${adbEsc(MAJORS[x])}</option>`).join('')}</select>` : ''}
+        </div>
+      </div>`;
+      }).join('') : '<div style="font-size:11px;color:var(--text-3)">暂无</div>'}
     </div>
+    ${isAdmin ? `<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="btn btn-outline btn-sm" onclick="admMajorMismatchShow()">检查名称与本校专业不一致的</button>
+      <button class="btn btn-outline btn-sm" onclick="admMajorHomeLogShow()">归属修改记录</button>
+    </div><div id="admMajorExtra" style="margin-top:10px"></div>` : ''}
     <div style="display:flex;justify-content:flex-end;margin-top:16px">
       <button class="btn btn-outline btn-sm" onclick="document.getElementById('admMajorMgrModal').remove()">关闭</button>
     </div>`;
@@ -738,4 +754,43 @@ async function admMajorDelete(key, label) {
     if (typeof loadAdmissionMajorsFromDB === 'function') await loadAdmissionMajorsFromDB();
     admMajorMgrRender();
   } catch (e) { alert('移除失败：' + e.message); }
+}
+
+// ── 出愿专业「归属本校专业」：只改映射，不改显示名 / 学校数据；每次修改写一条记录 ──
+async function admMajorHomeSet(key, home, add) {
+  if (!adbIsAdmin() || !home) return;
+  const before = (ADMISSION_MAJOR_HOME[key] || []).slice();
+  const after = add ? [...new Set(before.concat(home))] : before.filter(x => x !== home);
+  if (add === false && !confirm(`取消「${ADMISSION_MAJORS[key]}」归属「${(MAJORS && MAJORS[home]) || home}」？`)) return;
+  try {
+    await sb(`/rest/v1/admission_majors?key=eq.${encodeURIComponent(key)}`, 'PATCH', { home_majors: after.length ? after : null });
+    try {
+      await sb('/rest/v1/admission_major_home_log', 'POST', [{ major_key: key, major_label: ADMISSION_MAJORS[key] || key, before_majors: before, after_majors: after, changed_by: (typeof ADMIN_EMAIL !== 'undefined' && ADMIN_EMAIL) || '' }]);
+    } catch (e) { alert('归属已保存，但修改记录没写入（请确认已执行记录表 SQL）：' + e.message); }
+    if (typeof loadAdmissionMajorsFromDB === 'function') await loadAdmissionMajorsFromDB();
+    admMajorMgrRender();
+  } catch (e) { alert('保存失败（请确认已执行 seed/admission_major_home.sql）：' + e.message); }
+}
+// 列出「出愿专业名称 ≠ 本校专业」的情况，只列出来给 Sensis 确认，不自动猜
+function admMajorMismatchShow() {
+  const box = document.getElementById('admMajorExtra'); if (!box) return;
+  const rows = Object.entries(ADMISSION_MAJORS).map(([k, v]) => {
+    const home = ADMISSION_MAJOR_HOME[k] || [];
+    const inSchool = (typeof MAJORS !== 'undefined') && MAJORS[k];
+    const same = inSchool && String(MAJORS[k]) === String(v);
+    const status = home.length ? '已设归属' : (same ? '' : (inSchool ? '代号相同但名称不同（本校：' + MAJORS[k] + '）' : '本校没有同代号专业'));
+    return { k, v, home, status };
+  }).filter(r => r.status && !r.home.length);
+  box.innerHTML = rows.length
+    ? `<div style="font-size:11px;font-weight:600;margin-bottom:4px">下列出愿专业与本校专业对不上（${rows.length}），请确认是否需要设置归属：</div>` + rows.map(r => `<div style="font-size:11px;padding:3px 0;border-bottom:1px dashed var(--border-light)">${adbEsc(r.v)} <span style="color:var(--text-3)">${adbEsc(r.k)} · ${adbEsc(r.status)}</span></div>`).join('')
+    : '<div style="font-size:11px;color:var(--text-3)">没有发现不一致的出愿专业</div>';
+}
+async function admMajorHomeLogShow() {
+  const box = document.getElementById('admMajorExtra'); if (!box) return;
+  box.innerHTML = '<div style="font-size:11px;color:var(--text-3)">加载中…</div>';
+  try {
+    const rows = await sb('/rest/v1/admission_major_home_log?select=*&order=changed_at.desc&limit=50', 'GET', null, { cache: 'no-store' });
+    const nm = a => (a || []).map(x => (typeof MAJORS !== 'undefined' && MAJORS[x]) || x).join('、') || '（无）';
+    box.innerHTML = rows.length ? rows.map(r => `<div style="font-size:11px;padding:3px 0;border-bottom:1px dashed var(--border-light)">${adbEsc(String(r.changed_at || '').slice(0, 16).replace('T', ' '))} · ${adbEsc(r.changed_by || '')} · <b>${adbEsc(r.major_label)}</b>：${adbEsc(nm(r.before_majors))} → ${adbEsc(nm(r.after_majors))}</div>`).join('') : '<div style="font-size:11px;color:var(--text-3)">还没有修改记录</div>';
+  } catch (e) { box.innerHTML = '<div style="font-size:11px;color:#a33">读取失败：' + adbEsc(e.message) + '</div>'; }
 }
