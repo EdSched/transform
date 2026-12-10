@@ -537,7 +537,7 @@
       ]
     },
     {
-      "name": "年度出愿 / 合格统计（夏季·冬季）",
+      "name": "年度出愿 / 合格统计（按出愿期）",
       "checks": [
         {
           "file": "admin/admission-stats.js",
@@ -547,13 +547,13 @@
             "aysExport",
             "aysExportSummary",
             "aysBackfillPreview",
-            "aysAutoSeason",
-            "aysSetSeason"
+            "aysAutoTerm",
+            "aysSetTerm"
           ],
           "text": [
             "加载更多",
-            "按志望校回填出愿季",
-            "其他 / 未归季"
+            "按志望校回填出愿期",
+            "未归期"
           ]
         },
         {
@@ -561,11 +561,11 @@
           "call": [
             {
               "in": "raSubmitForm",
-              "fn": "aysAutoSeason"
+              "fn": "aysAutoTerm"
             }
           ],
           "id": [
-            "f-season"
+            "f-term"
           ]
         },
         {
