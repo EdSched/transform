@@ -26,7 +26,7 @@ function sleRegister(fn) { sleCtxFn = fn; }
 // 页面渲染列表前调用，登记当前列表里有哪些槽
 function sleSetVisible(ids) { sleVisible = ids.slice(); [...sleSel].forEach(id => { if (!sleVisible.includes(id)) sleSel.delete(id); }); }
 function sleRowCheck(id) {
-  return `<input type="checkbox" ${sleSel.has(id) ? 'checked' : ''} onclick="sleToggle('${id}',this.checked)" title="勾选后可批量修改" style="accent-color:#8a7a6e;width:15px;height:15px;flex-shrink:0;cursor:pointer">`;
+  return `<input type="checkbox" ${sleSel.has(id) ? 'checked' : ''} onclick="sleToggle('${id}',this.checked)" title="勾选后可批量修改" style="accent-color:#777777;width:15px;height:15px;flex-shrink:0;cursor:pointer">`;
 }
 function sleEditBtn(id) {
   return `<button onclick="sleOpenEdit('${id}')" style="font-size:10px;background:var(--bg,#f7f5f0);color:var(--text-2,#555);border:1px solid var(--border,#e2ded6);border-radius:2px;padding:1px 7px;cursor:pointer;font-family:inherit">编辑</button>`;
@@ -34,7 +34,7 @@ function sleEditBtn(id) {
 function sleBar() {
   const n = sleSel.size, all = sleVisible.length && sleVisible.every(id => sleSel.has(id));
   return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:11px;flex-wrap:wrap">
-    <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" ${all ? 'checked' : ''} onclick="sleToggleAll(this.checked)" style="accent-color:#8a7a6e;width:15px;height:15px">全选当前列表</label>
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" ${all ? 'checked' : ''} onclick="sleToggleAll(this.checked)" style="accent-color:#777777;width:15px;height:15px">全选当前列表</label>
     <button onclick="sleOpenBatch()" ${n ? '' : 'disabled'} style="font-size:11px;padding:3px 10px;border:1px solid var(--btn-bd,#d5c9bb);border-radius:3px;background:${n ? 'var(--btn-bg,#efe9e1)' : 'var(--bg,#f7f5f0)'};color:${n ? 'var(--btn-fg,#3a2e24)' : 'var(--text-3,#999)'};cursor:${n ? 'pointer' : 'not-allowed'};font-family:inherit">批量修改（${n}）</button>
   </div>`;
 }
@@ -78,7 +78,7 @@ function sleModal(title, body, okText) {
 }
 function sleClose() { const o = document.getElementById('sleOverlay'); if (o) o.remove(); sleDraft = null; }
 function sleChip(label, active, onclick, extra) {
-  return `<span onclick="${onclick}" style="display:inline-block;padding:4px 11px;border:1px solid ${active ? 'var(--pick-bd,#a98f6e)' : 'var(--border,#e2ded6)'};border-radius:3px;cursor:pointer;background:${active ? 'var(--pick-bg,#d9c8b0)' : 'var(--bg,#f7f5f0)'};color:${active ? 'var(--pick-fg,#3a342e)' : 'var(--text-2,#555)'};${active ? 'font-weight:600;' : ''}${extra || ''}">${label}</span>`;
+  return `<span onclick="${onclick}" style="display:inline-block;padding:4px 11px;border:1px solid ${active ? 'var(--pick-bd,#9e9e9e)' : 'var(--border,#e2ded6)'};border-radius:3px;cursor:pointer;background:${active ? 'var(--pick-bg,#d6d6d6)' : 'var(--bg,#f7f5f0)'};color:${active ? 'var(--pick-fg,#3a342e)' : 'var(--text-2,#555)'};${active ? 'font-weight:600;' : ''}${extra || ''}">${label}</span>`;
 }
 function sleField(label, html) { return `<div style="margin-bottom:10px"><div style="font-size:11px;color:var(--text-3,#888);margin-bottom:4px">${label}</div>${html}</div>`; }
 const SLE_INPUT = 'style="padding:5px 7px;border:1px solid var(--border,#e2ded6);border-radius:3px;font-family:inherit;font-size:12px"';

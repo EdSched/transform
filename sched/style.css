@@ -3,7 +3,7 @@
 * { box-sizing: border-box; }
 :root{
   /* 选中状态（chips、标签页、导航当前项）：浅米底 + 深字 + 稍深边框 */
-  --pick-bg:#d9c8b0; --pick-fg:#3a2e24; --pick-bd:#a98f6e;
+  --pick-bg:#d6d6d6; --pick-fg:#2a2a2a; --pick-bd:#9e9e9e;
   /* 主按钮（保存、确定、提交这类）：浅米底 + 深字 + 细边框；悬停略深 */
   --btn-bg:#efe9e1; --btn-fg:#3a2e24; --btn-bd:#d5c9bb; --btn-hover:#e4dacd;
   /* --blue / --blue-d 是历史变量名（页面行内也在用）：现在是主色深褐 / hover 稍浅 */

@@ -211,7 +211,7 @@ function renderVipFrameworkEditor(mc) {
       <div style="font-size:10px;color:var(--text-3);margin-top:6px">分享后状态变为「待老师补充」，所选老师在各自页面都能看到并填写；任一老师提交后变「已完成」。</div>
     </div>`;
 
-  const tabBtn = (id, label) => `<button onclick="vfSetView('${id}')" style="font-size:12px;padding:5px 14px;border:none;background:${vfView === id ? 'var(--accent,#5c5048)' : 'transparent'};color:${vfView === id ? '#fff' : 'var(--text-2)'};cursor:pointer;font-family:inherit">${label}</button>`;
+  const tabBtn = (id, label) => `<button onclick="vfSetView('${id}')" style="font-size:12px;padding:5px 14px;border:none;background:${vfView === id ? 'var(--accent,#555555)' : 'transparent'};color:${vfView === id ? '#fff' : 'var(--text-2)'};cursor:pointer;font-family:inherit">${label}</button>`;
 
   mc.innerHTML = `
   <div class="page-section" style="max-width:1000px">
