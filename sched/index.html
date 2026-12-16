@@ -1290,20 +1290,41 @@ async function coordFeedback(pl,idxs){
   }
   return n;
 }
+/* 读数据库里这门课这一天现有的「单日占用」（不用内存里的 BOOKINGS：本次刚写入的它看不到） */
+async function bkFreshOnce(cid,d){
+  const rows=await sbGet('sched_bookings','select=*&kind=eq.course&recurrence=eq.once&course_id=eq.'+encodeURIComponent(cid)+'&booking_date=eq.'+encodeURIComponent(d));
+  return rows.filter(b=>b.status!=='rejected');
+}
+/* 从现有单日占用里找这一回对应的那条：先按时间段，其次（这门课这天只有一回时）取第一条；已用过的不再用 */
+function bkPickOnce(fresh,usedIds,start,end,onlyOne){
+  const t5=v=>String(v||'').slice(0,5);
+  const free=fresh.filter(b=>!usedIds.has(String(b.id)));
+  return free.find(b=>t5(b.start_time)===t5(start)&&t5(b.end_time)===t5(end))||(onlyOne?free[0]:null)||null;
+}
 /* 把 picks（[{it, room}]）里每一回换到指定教室；任何一回写失败，已经写的全部撤回，不留半截 */
 async function coordApply(pl,picks){
   const undo=[], idset=pl.idset, c=pl.c, dispName=pl.g.name;
   const actor=()=>schedActorStamp((ROLE&&(ROLE.label||ROLE.role))||'排课');
   const addOff=(b,d)=>{ const a=(b.manual_off_dates||'').split(',').filter(Boolean); if(!a.includes(d)) a.push(d); return a.sort().join(','); };
   try{
+    const done=new Set(), usedIds=new Set(), freshCache=new Map(), written=new Set();   // 一次执行内按 (course_id, 日期, 时间段) 去重
     for(const {it,room:r} of picks){
       const d=it.x.date;
       for(const s of it.live.sess){
-        const cur=coordCurBk(idset,d,s.course_id), sps=coordSpanOf(s,pl.grp,c);
+        const sps=coordSpanOf(s,pl.grp,c);
+        const key=[s.course_id,d,coordT5(sps.start),coordT5(sps.end)].join('|');
+        if(done.has(key)) continue;
+        done.add(key); written.add(d+'|'+String(s.id||''));
+        const fk=s.course_id+'|'+d;
+        if(!freshCache.has(fk)) freshCache.set(fk,await bkFreshOnce(s.course_id,d));
+        const fresh=freshCache.get(fk), onlyOne=it.live.sess.filter(z=>String(z.course_id)===String(s.course_id)).length<=1;
+        const hit=bkPickOnce(fresh,usedIds,sps.start,sps.end,onlyOne);
+        const cur=hit||coordCurBk(idset,d,s.course_id);
         const um=tpl=>({uses_meeting:!!r.meeting_account_id&&!!tpl.uses_meeting, meeting_account_id:(tpl.uses_meeting&&r.meeting_account_id)||null});
-        if(cur&&cur.recurrence==='once'){
-          undo.push({upd:cur.id,patch:{room_id:cur.room_id,uses_meeting:cur.uses_meeting,meeting_account_id:cur.meeting_account_id}});
-          await sbUpdate('sched_bookings',cur.id,Object.assign({room_id:r.id},um(cur),actor()));
+        if(hit){
+          usedIds.add(String(hit.id));
+          undo.push({upd:hit.id,patch:{room_id:hit.room_id,uses_meeting:hit.uses_meeting,meeting_account_id:hit.meeting_account_id}});
+          await sbUpdate('sched_bookings',hit.id,Object.assign({room_id:r.id},um(hit),actor()));
           continue;
         }
         const tpl=cur||coordBks(idset).find(b=>String(b.course_id)===String(s.course_id))||{};
@@ -1313,7 +1334,7 @@ async function coordApply(pl,picks){
           room_id:r.id,kind:'course',course_id:s.course_id,title:tpl.title||dispName,user_name:tpl.user_name||c.teacher||null,
           recurrence:'once',booking_date:d,start_time:sps.start,end_time:sps.end
         },um(tpl),{status:'confirmed',created_by:tpl.created_by||'admin',entry_name:'总务安排教室',note:'总务安排教室',auto_sync:false},actor()));
-        if(ins&&ins[0]) undo.push({del:ins[0].id});
+        if(ins&&ins[0]){ undo.push({del:ins[0].id}); usedIds.add(String(ins[0].id)); }
       }
     }
   }catch(e){
@@ -1323,9 +1344,19 @@ async function coordApply(pl,picks){
   }
   // 这几回的「需要协调教室」自动标成已处理，写上安排到哪里
   const ackBack=[], myRole=(ROLE&&ROLE.role)||'总务', who=schedActorLabel(), now=new Date().toISOString();
-  for(const {it,room:r} of picks){
+  const ackSeen=new Set(), targets=[];
+  picks.forEach(({it,room:r})=>targets.push({it,room:r}));
+  // 同一天、同一组里被一并写入的其他回（别的课 / 别的 item），它们的提示也要标已处理
+  (pl.g.act||[]).forEach(it2=>{
+    if(picks.some(p=>p.it===it2)) return;
+    const pk=picks.find(p=>p.it.x.date===it2.x.date); if(!pk) return;
+    if(it2.x.session_id&&!pk.it.live.sess.some(z=>String(z.id)===String(it2.x.session_id))) return;
+    targets.push({it:it2,room:pk.room});
+  });
+  for(const {it,room:r} of targets){
     const toTxt=coordRoomTxt(r);
     for(const l of it.logs.concat(it.fbLogs)){
+      if(ackSeen.has(l.id)) continue; ackSeen.add(l.id);
       const chg=(l.changes||[]).map(x=>x&&x.field==='room_coord'?Object.assign({},x,{done_room:toTxt,done_by:who,done_at:now}):x);
       ackBack.push({id:l.id,acked_by:l.acked_by||'',changes:l.changes});
       try{ await sbUpdate('sched_change_log',l.id,{acked_by:myRole,changes:chg}); l.acked_by=myRole; l.changes=chg; }catch(e){ console.warn('标记已处理失败',e); }
@@ -1618,13 +1649,20 @@ function adjustDayDialog(courseId, opts){
         else if(!confirm('把 '+md(d)+' 这一回从 '+fromName+' 换到 '+r.name+'？只改这门课这一天的教室，'+fromName+' 的其他课不受影响。')) return;
         const undo=[]; // 撤销用：{del:id} / {upd:id, patch}
         try{
-          for(const s of sesOn()){
-            const cur=curBk(d,s.course_id), sps=spanOf(s);
+          const done=new Set(), usedIds=new Set(), freshCache=new Map(), all=sesOn();
+          for(const s of all){
+            const sps=spanOf(s);
+            const key=[s.course_id,d,hm(sps.start),hm(sps.end)].join('|');
+            if(done.has(key)) continue; done.add(key);   // 同一门课同一天同一时段只写一次
+            if(!freshCache.has(String(s.course_id))) freshCache.set(String(s.course_id),await bkFreshOnce(s.course_id,d));   // 以数据库现有记录为准
+            const hit=bkPickOnce(freshCache.get(String(s.course_id)),usedIds,sps.start,sps.end,all.filter(z=>String(z.course_id)===String(s.course_id)).length<=1);
+            const cur=hit||curBk(d,s.course_id);
             const um=(tpl)=>({uses_meeting:!!r.meeting_account_id && !!tpl.uses_meeting, meeting_account_id:(tpl.uses_meeting&&r.meeting_account_id)||null});
-            if(cur&&cur.recurrence==='once'){
-              const patch=Object.assign({room_id:r.id}, um(cur), actor());
-              undo.push({upd:cur.id, patch:{room_id:cur.room_id, uses_meeting:cur.uses_meeting, meeting_account_id:cur.meeting_account_id}});
-              await sbUpdate('sched_bookings', cur.id, patch);
+            if(hit){
+              usedIds.add(String(hit.id));
+              const patch=Object.assign({room_id:r.id}, um(hit), actor());
+              undo.push({upd:hit.id, patch:{room_id:hit.room_id, uses_meeting:hit.uses_meeting, meeting_account_id:hit.meeting_account_id}});
+              await sbUpdate('sched_bookings', hit.id, patch);
               continue;
             }
             const tpl=cur||courseBks().find(b=>String(b.course_id)===String(s.course_id))||bk0||{};
@@ -1634,7 +1672,7 @@ function adjustDayDialog(courseId, opts){
               room_id:r.id, kind:'course', course_id:s.course_id, title:tpl.title||dispName, user_name:tpl.user_name||c.teacher||null,
               recurrence:'once', booking_date:d, start_time:sps.start, end_time:sps.end,
             }, um(tpl), { status:'confirmed', created_by:tpl.created_by||'admin', entry_name:'调整某一天', note:'调整某一天', auto_sync:false }, actor()));
-            if(ins&&ins[0]) undo.push({del:ins[0].id});
+            if(ins&&ins[0]){ undo.push({del:ins[0].id}); usedIds.add(String(ins[0].id)); }
           }
           // 这一天的「需要协调教室」自动标成已处理，写上安排到哪里
           const ackBack=[];
@@ -2423,7 +2461,7 @@ async function runConflict(){
     headLabel='日期区间 '+from+' ~ '+to;
   }
   if(campus){ pool=pool.filter(b=>{ const r=ROOMS.find(x=>String(x.id)===String(b.room_id)); return r&&r.campus===campus; }); }
-  const roomIssues=[], accIssues=[];
+  const roomIssues=[], accIssues=[], dupIssues=[];
   for(let i=0;i<pool.length;i++) for(let j=i+1;j<pool.length;j++){
     const a=pool[i],b=pool[j];
     const cOnce=x=>x.kind==='course'&&x.recurrence==='once';   // 课程临时占用存的是旧时间，时间按单回算，不能在这里粗筛
@@ -2435,6 +2473,12 @@ async function runConflict(){
     const ovLo=[as,bs,rangeLo].filter(Boolean).sort().pop();
     const ovHi=[ae,be,rangeHi].filter(Boolean).sort()[0];
     if(ovLo>ovHi) continue;
+    const sameCourse=a.kind==='course'&&b.kind==='course'&&a.course_id&&String(a.course_id)===String(b.course_id);
+    if(sameCourse){   // 同一门课自己的两条占用：不是教室冲突，单独列为「重复占用」
+      const dd=cfDaysBetween(ovLo,ovHi,shared).filter(d=>cfOn(a,d)&&cfOn(b,d)&&overlap(...bookingTimeOn(a,d),...bookingTimeOn(b,d)));
+      if(dd.length) dupIssues.push({a,b,shared,days:dd,label:coordCourseName(a.course_id)||a.title||'课程'});
+      continue;
+    }
     const sameRoom=a.room_id&&b.room_id&&String(a.room_id)===String(b.room_id);
     const sameAcc=a.uses_meeting&&b.uses_meeting&&a.meeting_account_id&&String(a.meeting_account_id)===String(b.meeting_account_id);
     if(!sameRoom&&!sameAcc) continue;
@@ -2445,7 +2489,7 @@ async function runConflict(){
     if(sameRoom) roomIssues.push({...rec,label:rname(a.room_id)});
     if(sameAcc) accIssues.push({...rec,label:aname(a.meeting_account_id)});
   }
-  const ids=[]; [...roomIssues,...accIssues].forEach(x=>[x.a,x.b].forEach(b=>{ if(b.course_id) ids.push(b.course_id); }));
+  const ids=[]; [...roomIssues,...accIssues,...dupIssues].forEach(x=>[x.a,x.b].forEach(b=>{ if(b.course_id) ids.push(b.course_id); }));
   await cfLoadActual(ids);
   if(tok!==window.CF_TOK) return;
   const card=(x)=>{
@@ -2466,13 +2510,32 @@ async function runConflict(){
       `</div>`;
   };
   let h='';
-  if(!roomIssues.length&&!accIssues.length) h='<div class="badge b-ok">无冲突</div> <span class="muted" style="font-size:12px">'+esc(headLabel)+(campus?'· '+esc(campus):'')+'（教室 / 会议账号；数据库触发器已经拦着，平时应该是 0）</span>';
+  if(!roomIssues.length&&!accIssues.length&&!dupIssues.length) h='<div class="badge b-ok">无冲突</div> <span class="muted" style="font-size:12px">'+esc(headLabel)+(campus?'· '+esc(campus):'')+'（教室 / 会议账号；数据库触发器已经拦着，平时应该是 0）</span>';
   else {
     h='<div class="muted" style="margin-bottom:8px">'+esc(headLabel)+(campus?'· '+esc(campus):'')+'</div>';
     if(roomIssues.length) h+='<h4 style="margin:10px 0 6px">教室冲突 <span class="badge b-err">'+roomIssues.length+'</span></h4>'+roomIssues.map(card).join('');
+    if(dupIssues.length){
+      const cleanable=dupIssues.filter(x=>x.a.recurrence==='once'&&x.b.recurrence==='once');
+      h+='<h4 style="margin:16px 0 6px">重复占用 <span class="badge b-warn">'+dupIssues.length+'</span>'+(cleanable.length?' <button class="sm" id="cf_dupclean">清理重复占用（每门课每天只留一条）</button>':'')+'</h4>'+
+        '<div class="muted" style="font-size:12px;margin-bottom:6px">同一门课同一天有两条占用，不是教室冲突。只有两条都是「单日占用」时才能自动清理（保留有教室的那条）；含每周占用的请到课程安排里处理。</div>'+dupIssues.map(card).join('');
+    }
     if(accIssues.length) h+='<h4 style="margin:16px 0 6px">会议账号冲突 <span class="badge b-err">'+accIssues.length+'</span></h4>'+accIssues.map(card).join('');
   }
   el('cf_res').innerHTML=h;
+  const dcb=el('cf_dupclean');
+  if(dcb) dcb.onclick=async()=>{
+    const del=new Map();
+    dupIssues.forEach(x=>{ if(x.a.recurrence!=='once'||x.b.recurrence!=='once') return;
+      const sc=b=>(b.room_id?2:0)+(b.uses_meeting?1:0);
+      const [keep,drop]=sc(x.a)>=sc(x.b)?[x.a,x.b]:[x.b,x.a]; if(!del.has(String(keep.id))) del.set(String(drop.id),drop); });
+    const list=[...del.values()];
+    if(!list.length){ toast('没有可自动清理的'); return; }
+    if(!confirm('删除 '+list.length+' 条重复的单日占用？每门课每天保留有教室的那一条。\n\n'+list.map(b=>(coordCourseName(b.course_id)||b.title||'课程')+' '+(b.booking_date||'')+' '+(b.room_id?rname(b.room_id):'线上')).join('\n'))) return;
+    const who=(ROLE&&(ROLE.label||ROLE.role))||'排课';
+    try{ for(const b of list) await sbDeleteAs('sched_bookings', b.id, who); }catch(e){ toast('清理失败：'+e.message,false); }
+    await reloadAll(); try{ renderChangeAlerts(); }catch(e){} try{ runConflict(); }catch(e){}
+    toast('已清理重复占用');
+  };
   el('cf_res').querySelectorAll('[data-cfonline]').forEach(b=>b.onclick=async()=>{
     const bk=BOOKINGS.find(x=>String(x.id)===b.dataset.cfonline); if(!bk) return;
     const c=ALL_COURSES.find(x=>String(x.id)===String(bk.course_id))||COURSES.find(x=>String(x.id)===String(bk.course_id));
