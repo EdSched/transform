@@ -35,7 +35,7 @@ function sleBar() {
   const n = sleSel.size, all = sleVisible.length && sleVisible.every(id => sleSel.has(id));
   return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:11px;flex-wrap:wrap">
     <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" ${all ? 'checked' : ''} onclick="sleToggleAll(this.checked)" style="accent-color:var(--accent,#b8953a);width:15px;height:15px">全选当前列表</label>
-    <button onclick="sleOpenBatch()" ${n ? '' : 'disabled'} style="font-size:11px;padding:3px 10px;border:1px solid var(--accent,#b8953a);border-radius:3px;background:${n ? 'var(--accent,#b8953a)' : 'var(--bg,#f7f5f0)'};color:${n ? '#fff' : 'var(--text-3,#999)'};cursor:${n ? 'pointer' : 'not-allowed'};font-family:inherit">批量修改（${n}）</button>
+    <button onclick="sleOpenBatch()" ${n ? '' : 'disabled'} style="font-size:11px;padding:3px 10px;border:1px solid var(--btn-bd,#d5c9bb);border-radius:3px;background:${n ? 'var(--btn-bg,#efe9e1)' : 'var(--bg,#f7f5f0)'};color:${n ? 'var(--btn-fg,#3a2e24)' : 'var(--text-3,#999)'};cursor:${n ? 'pointer' : 'not-allowed'};font-family:inherit">批量修改（${n}）</button>
   </div>`;
 }
 function sleToggle(id, on) { if (on) sleSel.add(id); else sleSel.delete(id); sleCtxFn && sleCtxFn().rerender(); }
@@ -71,14 +71,14 @@ function sleModal(title, body, okText) {
     <div id="sleBody">${body}</div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
       <button onclick="sleClose()" style="padding:6px 14px;border:1px solid var(--border,#e2ded6);border-radius:3px;background:var(--bg,#f7f5f0);cursor:pointer;font-family:inherit">取消</button>
-      <button id="sleOk" onclick="sleSubmit()" style="padding:6px 14px;border:1px solid var(--accent,#b8953a);border-radius:3px;background:var(--accent,#b8953a);color:#fff;cursor:pointer;font-family:inherit">${okText}</button>
+      <button id="sleOk" onclick="sleSubmit()" style="padding:6px 14px;border:1px solid var(--btn-bd,#d5c9bb);border-radius:3px;background:var(--btn-bg,#efe9e1);color:var(--btn-fg,#3a2e24);cursor:pointer;font-family:inherit">${okText}</button>
     </div>
   </div>`;
   document.body.appendChild(el);
 }
 function sleClose() { const o = document.getElementById('sleOverlay'); if (o) o.remove(); sleDraft = null; }
 function sleChip(label, active, onclick, extra) {
-  return `<span onclick="${onclick}" style="display:inline-block;padding:4px 11px;border:1px solid ${active ? 'var(--accent,#b8953a)' : 'var(--border,#e2ded6)'};border-radius:3px;cursor:pointer;background:${active ? 'var(--accent,#b8953a)' : 'var(--bg,#f7f5f0)'};color:${active ? '#fff' : 'var(--text-2,#555)'};${extra || ''}">${label}</span>`;
+  return `<span onclick="${onclick}" style="display:inline-block;padding:4px 11px;border:1px solid ${active ? 'var(--pick-bd,#f2a93b)' : 'var(--border,#e2ded6)'};border-radius:3px;cursor:pointer;background:${active ? 'var(--pick-bg,#f8eac2)' : 'var(--bg,#f7f5f0)'};color:${active ? 'var(--pick-fg,#3a342e)' : 'var(--text-2,#555)'};${active ? 'font-weight:600;' : ''}${extra || ''}">${label}</span>`;
 }
 function sleField(label, html) { return `<div style="margin-bottom:10px"><div style="font-size:11px;color:var(--text-3,#888);margin-bottom:4px">${label}</div>${html}</div>`; }
 const SLE_INPUT = 'style="padding:5px 7px;border:1px solid var(--border,#e2ded6);border-radius:3px;font-family:inherit;font-size:12px"';
