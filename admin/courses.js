@@ -3764,12 +3764,44 @@ async function deleteSessionSlots(slotIds){
   }catch(e){alert('删除失败：'+e.message)}
 }
 
+let tlkMsgs=[];
 function copyTeacherLinks(courseName){
   const slots=cachedScheduleSlots.filter(s=>s.course_name===courseName);
   const teacherNames=[...new Set(slots.flatMap(s=>s.teacher_names||[]))];
   const base=location.origin+location.pathname.replace(/\/admin\/.*$/,'/teacher/');
-  const links=teacherNames.map(name=>`${name}：${base}?teacher=${encodeURIComponent(name)}`).join('\n');
-  navigator.clipboard.writeText(links).then(()=>alert('已复制所有老师链接：\n\n'+links)).catch(()=>alert('链接：\n\n'+links));
+  const esc=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  tlkMsgs=[];
+  const bad=[];
+  const rows=[];
+  teacherNames.forEach(name=>{
+    const hit=(cachedTeachers||[]).filter(t=>t.name===name);
+    if(hit.length!==1){ bad.push(name+(hit.length?'（有'+hit.length+'位同名老师）':'（查不到老师）')); return; }
+    const link=base+'?tid='+encodeURIComponent(hit[0].id);
+    const msg=name+'老师好，我这边排课的时间预约已经开好了。麻烦您登录自己的老师账号，点“🗓 排课确认”，勾选能上课的日期后提交。辛苦您了，谢谢！\n'+link;
+    const i=tlkMsgs.push(msg)-1;
+    rows.push(`<div style="border:1px solid #e2ded6;border-radius:4px;padding:8px 10px;margin-bottom:8px;background:#fff">
+      <div style="white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.6">${esc(msg)}</div>
+      <div style="text-align:right;margin-top:6px"><button class="btn btn-primary btn-sm" onclick="tlkCopy(${i},this)">复制</button></div></div>`);
+  });
+  const old=document.getElementById('tlkOverlay'); if(old) old.remove();
+  const ov=document.createElement('div');
+  ov.id='tlkOverlay';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px';
+  ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
+  ov.innerHTML=`<div style="background:#f7f5f0;border-radius:6px;max-width:560px;width:100%;max-height:85vh;overflow:auto;padding:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>${esc(courseName)}　老师通知</b>
+    <button class="btn btn-sm" onclick="document.getElementById('tlkOverlay').remove()">关闭</button></div>
+    ${rows.join('')||'<div style="color:#888;font-size:12px">没有可生成链接的老师</div>'}
+    ${bad.length?`<div style="margin-top:8px;padding:8px 10px;border:1px solid #e0b4b4;background:#fdf1f1;border-radius:4px;font-size:12px"><b>以下老师未生成链接（请手动处理）：</b><br>${bad.map(esc).join('<br>')}</div>`:''}
+  </div>`;
+  document.body.appendChild(ov);
+}
+function tlkCopy(i,btn){
+  const t=tlkMsgs[i]||'';
+  const done=()=>{ if(btn){ btn.textContent='已复制'; setTimeout(()=>{btn.textContent='复制'},1500); } };
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(done).catch(()=>prompt('请手动复制：',t));
+  } else prompt('请手动复制：',t);
 }
 
 // ── 创建时间槽 modal ──
