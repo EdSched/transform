@@ -1404,6 +1404,7 @@ function renderSlotManagement(mc) {
             <button onclick="teacherSlotMonthShift(1)" style="background:none;border:1px solid var(--border);border-radius:2px;width:22px;height:22px;cursor:pointer;font-size:11px">›</button>
           </div>
         </div>
+        ${(sleSetVisible(monthSlots.map(s => s.id)), sleBar())}
         <div style="display:flex;flex-direction:column;gap:5px">
           ${monthSlots.length ? monthSlots.map(s => {
             const d = new Date(s.date + 'T12:00:00');
@@ -1413,7 +1414,8 @@ function renderSlotManagement(mc) {
             const isLocked = s.locked || false;
             return `<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:${isLocked?'var(--danger-bg)':'var(--bg)'};border:1px solid ${isLocked?'var(--danger)':'var(--border-light)'};border-radius:3px;font-size:11px">
               <div style="display:flex;align-items:center;gap:6px;flex:1;flex-wrap:wrap">
-                <span class="tag ${typeTag(Array.isArray(s.type)?s.type[0]:s.type)}">${(Array.isArray(s.type)?s.type:[s.type]).map(t=>t==='daily'?'日常':t==='plan'?'计划书':t==='vip'?'VIP':'模拟').join('・')}</span>
+                ${sleRowCheck(s.id)}
+                ${s.purpose==='attendance'?`<span class="tag" style="background:#e8f0e4;color:#2a5a1a">出勤${s.shift?'·'+s.shift:''}</span>`:`<span class="tag ${typeTag(Array.isArray(s.type)?s.type[0]:s.type)}">${(Array.isArray(s.type)?s.type:[s.type]).map(t=>t==='daily'?'日常':t==='plan'?'计划书':t==='vip'?'VIP':'模拟').join('・')}</span>`}
                 <span style="font-weight:500">${s.date.slice(5)}</span>
                 <span style="color:${dowColor}">${dow}</span>
                 <span style="color:var(--text-3)">${s.time_range}</span>
@@ -1423,6 +1425,7 @@ function renderSlotManagement(mc) {
                 <span style="color:${isLocked?'var(--danger)':booked>=cap?'var(--danger)':'var(--ok)'}">${isLocked?'🔒':booked+'/'+cap}</span>
               </div>
               <div style="display:flex;gap:4px">
+                ${sleEditBtn(s.id)}
                 <button onclick="lockTeacherSlot('${s.id}',${!isLocked})" style="font-size:10px;background:${isLocked?'var(--ok-bg)':'var(--danger-bg)'};color:${isLocked?'var(--ok)':'var(--danger)'};border:1px solid ${isLocked?'var(--ok)':'var(--danger)'};border-radius:2px;padding:1px 7px;cursor:pointer;font-family:inherit">${isLocked?'解锁':'锁定'}</button>
                 <button class="btn-ghost" onclick="deleteTeacherSlot('${s.id}')">✕</button>
               </div>
@@ -1439,6 +1442,23 @@ function renderSlotManagement(mc) {
   // 只有出勤权限的老师：初始就是出勤状态，隐藏面谈类型/专业/地点
   if(onlyAttendance){ const att=document.querySelector('#ts_purpose_group .filter-chip[data-value="attendance"]'); if(att) tsSelectPurpose(att); }
 }
+
+// 时间槽编辑/批量修改（shared/slot-edit.js）的环境：老师只能改自己的槽、只能增减自己权限内的类型
+function tsSleCtx() {
+  const p = teacherData?.permissions || {};
+  return {
+    slots: () => cachedTeacherSlots,
+    apply: (id, row) => { const i = cachedTeacherSlots.findIndex(x => x.id === id); if (i >= 0) cachedTeacherSlots[i] = { ...cachedTeacherSlots[i], ...row }; },
+    rerender: () => renderTab(),
+    majorOptions: cur => { const ms = [...new Set([...(teacherData?.majors || []), cur].filter(Boolean))]; return ms.map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>${isMajorGroup(m) ? groupLabel(m) : MAJORS[m] || m}</option>`).join(''); },
+    allowedTypes: (p.slot_types || ['daily']).filter(t => t !== 'attendance'),
+    vipContent: p.vip_content || [],
+    vipPanel: true,
+    fallbackBookings: () => cachedTeacherBookings,
+    canEdit: s => (s.teacher_name || '') === teacherName
+  };
+}
+sleRegister(tsSleCtx);
 
 function tsSetMode(mode) { teacherSlotMode = mode; renderTab(); }
 function tsToggleVipPanel(checkbox) {

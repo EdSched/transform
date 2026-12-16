@@ -2057,6 +2057,7 @@ function renderSlotsPage(mc){
           <button class="btn-ghost" onclick="clearAllSlots()">清空全部</button>
         </div>
       </div>
+      ${(sleSetVisible(monthSlots.map(s=>s.id)),sleBar())}
       <div class="slot-list">
         ${monthSlots.length?monthSlots.map(s=>{
           const d=new Date(s.date),dow=DAYS[d.getDay()];
@@ -2065,6 +2066,7 @@ function renderSlotsPage(mc){
           const isLocked=s.locked||false;
           return `<div class="slot-item" style="${isLocked?'background:var(--danger-bg);border-color:var(--danger)':''}">
             <div class="slot-item-left">
+              ${sleRowCheck(s.id)}
               ${s.purpose==='attendance'?`<span class="tag" style="background:#e8f0e4;color:#2a5a1a">出勤${s.shift?'·'+s.shift:''}</span>`:''}
               ${s.purpose!=='attendance'&&(Array.isArray(s.type)?s.type.length:s.type)?`<span class="tag ${typeTag(Array.isArray(s.type)?s.type[0]:s.type)}">${(Array.isArray(s.type)?s.type:[s.type]).filter(Boolean).map(t=>t==='daily'?'日常':t==='plan'?'计划书':t==='vip'?'VIP':'模拟').join('・')}</span>`:''}
               <span style="font-size:10px;color:var(--text-3)">${MAJORS[s.major]||s.major}</span>
@@ -2076,6 +2078,7 @@ function renderSlotsPage(mc){
               <span style="font-size:10px;color:${isLocked?'var(--danger)':booked>=cap?'var(--danger)':'var(--ok)'}">${isLocked?'🔒 已锁定':booked+'/'+cap}</span>
             </div>
             <div style="display:flex;gap:4px">
+              ${sleEditBtn(s.id)}
               <button onclick="lockSlot('${s.id}',${!isLocked})" style="font-size:10px;background:${isLocked?'var(--ok-bg)':'var(--danger-bg)'};color:${isLocked?'var(--ok)':'var(--danger)'};border:1px solid ${isLocked?'var(--ok)':'var(--danger)'};border-radius:2px;padding:1px 7px;cursor:pointer;font-family:inherit">${isLocked?'解锁':'锁定'}</button>
               <button class="btn-ghost" onclick="deleteSlot('${s.id}')">✕</button>
             </div>
@@ -2093,6 +2096,21 @@ function renderSlotsPage(mc){
   document.getElementById('repeatStart').value=`${y}-${m}-01`;
   document.getElementById('repeatEnd').value=localDateStr(today);
 }
+// 时间槽编辑/批量修改（shared/slot-edit.js）的环境
+function bkSleCtx(){
+  return {
+    slots:()=>cachedSlots,
+    apply:(id,row)=>{const i=cachedSlots.findIndex(x=>x.id===id);if(i>=0)cachedSlots[i]={...cachedSlots[i],...row}},
+    rerender:()=>renderSlotsPage(document.getElementById('mainContent')),
+    majorOptions:cur=>majorSelectOptions(cur),
+    allowedTypes:null,
+    vipContent:[],
+    vipPanel:false,
+    fallbackBookings:()=>cachedBookings,
+    canEdit:()=>true
+  };
+}
+sleRegister(bkSleCtx);
 function setSlotMode(m){
   slotMode=m;
   document.getElementById('modeTabSingle').classList.toggle('active',m==='single');
