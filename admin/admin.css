@@ -1,7 +1,7 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
   /* 选中状态（chips、标签页、导航当前项）：浅米底 + 深字 + 稍深边框 */
-  --pick-bg:#ebe4da; --pick-fg:#3a2e24; --pick-bd:#c9bba9;
+  --pick-bg:#d9c8b0; --pick-fg:#3a2e24; --pick-bd:#a98f6e;
   /* 主按钮（保存、确定、提交这类）：浅米底 + 深字 + 细边框；悬停略深 */
   --btn-bg:#efe9e1; --btn-fg:#3a2e24; --btn-bd:#d5c9bb; --btn-hover:#e4dacd;
   --bg:#faf7f2;--surface:#fff;--border:#e8e0d4;--border-light:#f0ebe2;

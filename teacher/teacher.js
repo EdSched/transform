@@ -1302,8 +1302,8 @@ function renderSlotManagement(mc) {
       <div style="background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:14px">
         <div style="font-size:11px;font-weight:600;color:var(--text-2);margin-bottom:10px;letter-spacing:.06em;text-transform:uppercase">新增时间槽</div>
         <div style="display:flex;gap:0;border:1px solid var(--border);border-radius:3px;overflow:hidden;margin-bottom:12px">
-          <button onclick="tsSetMode('single')" style="flex:1;padding:6px;font-size:11px;font-family:'DM Mono',monospace;cursor:pointer;border:none;background:${teacherSlotMode==='single'?'var(--accent)':'var(--bg)'};color:${teacherSlotMode==='single'?'#fff':'var(--text-2)'}">单次</button>
-          <button onclick="tsSetMode('repeat')" style="flex:1;padding:6px;font-size:11px;font-family:'DM Mono',monospace;cursor:pointer;border:none;border-left:1px solid var(--border);background:${teacherSlotMode==='repeat'?'var(--accent)':'var(--bg)'};color:${teacherSlotMode==='repeat'?'#fff':'var(--text-2)'}">按周循环</button>
+          <button onclick="tsSetMode('single')" style="flex:1;padding:6px;font-size:11px;font-family:'DM Mono',monospace;cursor:pointer;border:none;background:${teacherSlotMode==='single'?'var(--pick-bg)':'var(--bg)'};color:${teacherSlotMode==='single'?'var(--pick-fg)':'var(--text-2)'};font-weight:${teacherSlotMode==='single'?'600':'400'}">单次</button>
+          <button onclick="tsSetMode('repeat')" style="flex:1;padding:6px;font-size:11px;font-family:'DM Mono',monospace;cursor:pointer;border:none;border-left:1px solid var(--border);background:${teacherSlotMode==='repeat'?'var(--pick-bg)':'var(--bg)'};color:${teacherSlotMode==='repeat'?'var(--pick-fg)':'var(--text-2)'};font-weight:${teacherSlotMode==='repeat'?'600':'400'}">按周循环</button>
         </div>
         <div id="ts_panel_single" style="display:${teacherSlotMode==='single'?'block':'none'}">
           <div class="form-group"><label class="form-label">日期</label><input type="date" id="ts_date"></div>
@@ -1476,8 +1476,8 @@ function tsToggleExclusive() {
 }
 function tsToggleWd(btn) {
   btn.classList.toggle('active');
-  btn.style.background = btn.classList.contains('active') ? 'var(--accent)' : 'var(--bg)';
-  btn.style.color = btn.classList.contains('active') ? '#fff' : 'var(--text-2)';
+  btn.style.background = btn.classList.contains('active') ? 'var(--pick-bg)' : 'var(--bg)';
+  btn.style.color = btn.classList.contains('active') ? 'var(--pick-fg)' : 'var(--text-2)';
 }
 function teacherSlotMonthShift(d) {
   teacherSlotMonth += d;
@@ -1829,8 +1829,8 @@ function renderMySchedule(mc) {
       <div style="display:flex;align-items:center;gap:8px">
         <div style="font-size:11px;color:var(--text-3)">共 ${allSessions.length} 课次</div>
         <div style="display:flex;border:1px solid var(--border);border-radius:3px;overflow:hidden">
-          <button onclick="setMyScheduleView('list')" style="padding:4px 10px;font-size:11px;border:none;cursor:pointer;font-family:inherit;background:${myScheduleView==='list'?'var(--accent)':'var(--surface)'};color:${myScheduleView==='list'?'#fff':'var(--text-2)'}">列表</button>
-          <button onclick="setMyScheduleView('calendar')" style="padding:4px 10px;font-size:11px;border:none;border-left:1px solid var(--border);cursor:pointer;font-family:inherit;background:${myScheduleView==='calendar'?'var(--accent)':'var(--surface)'};color:${myScheduleView==='calendar'?'#fff':'var(--text-2)'}">日历</button>
+          <button onclick="setMyScheduleView('list')" style="padding:4px 10px;font-size:11px;border:none;cursor:pointer;font-family:inherit;background:${myScheduleView==='list'?'var(--pick-bg)':'var(--surface)'};color:${myScheduleView==='list'?'var(--pick-fg)':'var(--text-2)'}">列表</button>
+          <button onclick="setMyScheduleView('calendar')" style="padding:4px 10px;font-size:11px;border:none;border-left:1px solid var(--border);cursor:pointer;font-family:inherit;background:${myScheduleView==='calendar'?'var(--pick-bg)':'var(--surface)'};color:${myScheduleView==='calendar'?'var(--pick-fg)':'var(--text-2)'}">日历</button>
         </div>
       </div>
     </div>
