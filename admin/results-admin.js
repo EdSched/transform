@@ -21,7 +21,7 @@ const RA_CSS = `
 #ra-root .header-title { font-family: 'Noto Serif SC', serif; font-size: 1.2rem; font-weight: 600; letter-spacing: .03em; }
 #ra-root .header-sub { font-size: 10px; color: var(--text-muted); letter-spacing: .08em; text-transform: uppercase; margin-top: 3px; }
 #ra-root .header-actions { display: flex; gap: 8px; }
-#ra-root .major-bar { background: #1a1814; padding: 0 2.5rem; display: flex; gap: 0; }
+#ra-root .major-bar { background:var(--accent,#5c5048); padding: 0 2.5rem; display: flex; gap: 0; }
 #ra-root .major-btn {
   padding: 10px 22px; background: none; border: none; border-bottom: 3px solid transparent;
   font-family: 'Noto Serif SC', serif; font-size: 13px; color: #9a9590; cursor: pointer;

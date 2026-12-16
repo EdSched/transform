@@ -6,7 +6,7 @@
   --btn-bg:#efe9e1; --btn-fg:#3a2e24; --btn-bd:#d5c9bb; --btn-hover:#e4dacd;
   --bg:#faf7f2;--surface:#fff;--border:#e8e0d4;--border-light:#f0ebe2;
   --text:#3a2e24;--text-2:#6b5c4e;--text-3:#a8998a;
-  --accent:#3a2e24;--ok:#2a9e6a;--ok-bg:#e4f5ee;
+  --accent:#5c5048;--ok:#2a9e6a;--ok-bg:#e4f5ee;
   --warn:#b87820;--warn-bg:#fdf2dc;--danger:#b03030;--danger-bg:#fceaea;
 }
 body{font-family:'DM Mono','Noto Serif SC',monospace;background:var(--bg);color:var(--text);font-size:13px;line-height:1.5;min-height:100vh}

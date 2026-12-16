@@ -47,7 +47,7 @@
 .modal{ background:#fff; border-radius:8px; padding:20px 22px; width:min(360px,92vw); }
 .modal h3{ margin:0 0 12px; font-size:15px; }
 .chip{ display:inline-block; background:#fff; color:#1a1814; border:1px solid #d8d3ca; border-radius:4px; padding:4px 12px; margin:3px 4px 3px 0; cursor:pointer; font-size:12px; }
-.chip.active{ background:#1a1814; color:#fff; border-color:#1a1814; }
+.chip.active{ background:var(--accent,#5c5048); color:#fff; border-color:#1a1814; }
 </style>
 </head>
 <body>
@@ -95,7 +95,7 @@
       <span class="chip" data-kind="leave" data-val="请假">请假</span>
     </div>
     <div style="display:flex;gap:8px;margin-top:16px">
-      <button onclick="saveCell()" style="flex:1;background:#1a1814;color:#fff;border:none;border-radius:5px;padding:8px;cursor:pointer;font-family:inherit">保存</button>
+      <button onclick="saveCell()" style="flex:1;background:var(--accent,#5c5048);color:#fff;border:none;border-radius:5px;padding:8px;cursor:pointer;font-family:inherit">保存</button>
       <button onclick="clearCell()" style="background:#fff;color:#1a1814;border:1px solid #d8d3ca;border-radius:5px;padding:8px 14px;cursor:pointer;font-family:inherit">清空(休息)</button>
       <button onclick="closeEdit()" style="background:#fff;color:#1a1814;border:1px solid #d8d3ca;border-radius:5px;padding:8px 14px;cursor:pointer;font-family:inherit">取消</button>
     </div>

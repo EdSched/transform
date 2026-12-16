@@ -117,7 +117,7 @@ function renderTeacherVipFrameworks(mc) {
     </div>`;
 
   const fwCount = (hasPlans ? teacherVipPlans.length : 0) + (hasFw ? teacherVipFrameworks.length : 0);
-  const tab = (id, label, n) => `<button onclick="setVmTab('${id}')" style="font-size:12px;padding:7px 18px;border:none;border-bottom:2px solid ${vmTab === id ? 'var(--accent,#1a1814)' : 'transparent'};background:none;cursor:pointer;font-family:inherit;color:${vmTab === id ? 'var(--text-1,#1a1814)' : 'var(--text-3)'};font-weight:${vmTab === id ? '600' : '400'}">${label}${n ? ` <span style="font-size:10px;color:#a33">${n}</span>` : ''}</button>`;
+  const tab = (id, label, n) => `<button onclick="setVmTab('${id}')" style="font-size:12px;padding:7px 18px;border:none;border-bottom:2px solid ${vmTab === id ? 'var(--accent,#1a1814)' : 'transparent'};background:none;cursor:pointer;font-family:inherit;color:${vmTab === id ? 'var(--accent,#5c5048)' : 'var(--text-3)'};font-weight:${vmTab === id ? '600' : '400'}">${label}${n ? ` <span style="font-size:10px;color:#a33">${n}</span>` : ''}</button>`;
 
   const pendingVipBk = (typeof cachedTeacherBookings !== 'undefined') ? cachedTeacherBookings.filter(b => b.type === 'vip' && vipNeedTeacherOk(b)).length : 0;
   let body;
@@ -411,7 +411,7 @@ async function renderVipSalesPlanning(mc) {
 function svSetTab(t) { svTab = t; renderSvHome(document.getElementById('mainContent')); }
 
 function renderSvHome(mc) {
-  const tabBtn = (id, label, n) => `<button onclick="svSetTab('${id}')" style="font-size:12px;padding:6px 14px;border:none;border-bottom:2px solid ${svTab === id ? 'var(--text-1,#1a1814)' : 'transparent'};background:none;cursor:pointer;font-family:inherit;color:${svTab === id ? 'var(--text-1,#1a1814)' : 'var(--text-3)'};font-weight:${svTab === id ? '600' : '400'}">${label}${n ? ` <span style="font-size:10px;color:var(--text-3)">${n}</span>` : ''}</button>`;
+  const tabBtn = (id, label, n) => `<button onclick="svSetTab('${id}')" style="font-size:12px;padding:6px 14px;border:none;border-bottom:2px solid ${svTab === id ? 'var(--accent,#5c5048)' : 'transparent'};background:none;cursor:pointer;font-family:inherit;color:${svTab === id ? 'var(--accent,#5c5048)' : 'var(--text-3)'};font-weight:${svTab === id ? '600' : '400'}">${label}${n ? ` <span style="font-size:10px;color:var(--text-3)">${n}</span>` : ''}</button>`;
 
   const header = `
     <div style="margin-bottom:10px">
@@ -621,7 +621,7 @@ function renderSvSelect(mc) {
       return `
       <div onclick="svToggle('${it.id}')" class="vsel-row" style="display:grid;grid-template-columns:34px 1fr auto;align-items:stretch;border-top:1px solid #ede9e2;cursor:pointer;min-height:50px;background:${sel ? '#f0ede8' : '#fff'}">
         <div style="display:flex;align-items:center;justify-content:center;border-right:1px solid #ede9e2">
-          <div style="width:14px;height:14px;border:1px solid ${sel ? '#1a1814' : '#e2ded6'};border-radius:2px;background:${sel ? '#1a1814' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px">${sel ? '✓' : ''}</div>
+          <div style="width:14px;height:14px;border:1px solid ${sel ? 'var(--accent,#5c5048)' : '#e2ded6'};border-radius:2px;background:${sel ? 'var(--accent,#5c5048)' : 'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px">${sel ? '✓' : ''}</div>
         </div>
         <div style="padding:7px 12px;display:flex;flex-direction:column;gap:2px;min-width:0">
           <div style="font-size:12px;font-weight:500;color:#1a1814">${tvEsc(it.name)}</div>
@@ -658,8 +658,8 @@ function renderSvSelect(mc) {
         <input id="sv_share_note" value="" placeholder="给老师的提示（可选）" style="flex:1;min-width:200px;font-size:11px">
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button onclick="svShareTemplateToTeacher()" style="font-size:11px;background:#fff;border:1px solid #1a1814;color:#1a1814;border-radius:3px;padding:6px 14px;cursor:pointer;font-family:inherit;white-space:nowrap">分享模板补内容</button>
-        <button onclick="svSavePlan('pending')" style="font-size:11px;background:#1a1814;color:#fff;border:none;border-radius:3px;padding:6px 14px;cursor:pointer;font-family:inherit;white-space:nowrap">发学生方案确认</button>
+        <button onclick="svShareTemplateToTeacher()" style="font-size:11px;background:#fff;border:1px solid var(--accent,#5c5048);color:var(--accent,#5c5048);border-radius:3px;padding:6px 14px;cursor:pointer;font-family:inherit;white-space:nowrap">分享模板补内容</button>
+        <button onclick="svSavePlan('pending')" style="font-size:11px;background:var(--accent,#5c5048);color:#fff;border:none;border-radius:3px;padding:6px 14px;cursor:pointer;font-family:inherit;white-space:nowrap">发学生方案确认</button>
       </div>
     </div>` : '';
 
@@ -686,8 +686,8 @@ function renderSvSelect(mc) {
         <button onclick="svClearSel()" style="font-size:11px;background:transparent;border:1px solid #e2ded6;border-radius:3px;padding:5px 14px;cursor:pointer;font-family:inherit;color:#9a9590">清空</button>
         <button onclick="svSaveAsTemplate()" style="font-size:11px;background:#fff;border:1px solid #c9b896;border-radius:3px;padding:5px 14px;cursor:pointer;font-family:inherit;color:#5a3010">保存为套餐</button>
         ${typeof pkEnabled === 'function' && pkEnabled() ? `<button onclick="svAddSelToPack()" style="font-size:11px;background:#fff;border:1px solid #5a3e28;border-radius:3px;padding:5px 14px;cursor:pointer;font-family:inherit;color:#5a3e28">➕ 加入宣传资料</button>` : ''}
-        <button onclick="svGenerateReport()" style="font-size:11px;background:#fff;border:1px solid #1a1814;border-radius:3px;padding:5px 14px;cursor:pointer;font-family:inherit;color:#1a1814">生成 PDF</button>
-        <button onclick="svSavePlan('signed')" style="font-size:11px;background:#1a1814;color:#f7f5f0;border:1px solid #1a1814;border-radius:3px;padding:5px 16px;cursor:pointer;font-family:inherit;font-weight:500">保存签约 →</button>
+        <button onclick="svGenerateReport()" style="font-size:11px;background:#fff;border:1px solid var(--accent,#5c5048);border-radius:3px;padding:5px 14px;cursor:pointer;font-family:inherit;color:var(--accent,#5c5048)">生成 PDF</button>
+        <button onclick="svSavePlan('signed')" style="font-size:11px;background:var(--accent,#5c5048);color:#f7f5f0;border:1px solid var(--accent,#5c5048);border-radius:3px;padding:5px 16px;cursor:pointer;font-family:inherit;font-weight:500">保存签约 →</button>
       </div>
     </div>
 
