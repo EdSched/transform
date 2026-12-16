@@ -5521,22 +5521,68 @@ async function loadRoomCoordBox() {
     if (!pend.length && !done.length && !unav.length) { box.innerHTML = ''; return; }
     const md2 = d => d ? crvMDW(d) : '';
     const tm = x => ccEsc(String(x.time || '').split('-')[0]);
+    // ---- 同一门课多回合并显示 ----
+    const grp = (list, keyFn) => { const m = new Map(); list.forEach(l => { const k = keyFn(l, xOf(l)); if (!m.has(k)) m.set(k, []); m.get(k).push(l); }); return [...m.values()]; };
+    const byDate = (a, b) => String(xOf(a).date || '').localeCompare(String(xOf(b).date || ''));
+    const wkTxt = d => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? '周' + '日一二三四五六'[new Date(+m[1], +m[2] - 1, +m[3]).getDay()] : ''; };
+    const mdOnly = d => { const p = String(d || '').split('-'); return p.length === 3 ? (+p[1]) + '/' + (+p[2]) : String(d || ''); };
+    const numsTxt = items => {
+      const xs = items.map(xOf), ns = [...new Set(xs.map(x => Number(x.num)).filter(n => n > 0))].sort((a, b) => a - b);
+      if (ns.length !== xs.length) return [...new Set(xs.map(x => x.label || ''))].filter(Boolean).join('、') || (items.length + ' 回');
+      if (ns.length === 1) return '第 ' + ns[0] + ' 回';
+      return ns[ns.length - 1] - ns[0] + 1 === ns.length ? `第 ${ns[0]}–${ns[ns.length - 1]} 回` : '第 ' + ns.join('、') + ' 回';
+    };
+    const dateRange = items => { const ds = items.map(l => xOf(l).date).filter(Boolean).sort(); if (!ds.length) return ''; return ds[0] === ds[ds.length - 1] ? mdOnly(ds[0]) : mdOnly(ds[0]) + '–' + mdOnly(ds[ds.length - 1]); };
+    const weekTxt = items => { const w = [...new Set(items.map(l => wkTxt(xOf(l).date)).filter(Boolean))]; return w.length === 1 ? w[0] : ''; };
+    const doneBy = x => x.auto ? (x.done_by || '自动核对') : '总务 ' + (x.done_by || '');
+    const doneLine = l => { const x = xOf(l); const dt = new Date(x.done_at || l.created_at); return `✓ ${ccEsc(md2(x.date))} ${ccEsc(x.label || '')} → ${ccEsc(x.done_room)}（${ccEsc(doneBy(x))}，${dt.getMonth() + 1}/${dt.getDate()}）`; };
+    const doneGroups = grp(done, (l, x) => [l.course_name || '', String(x.done_room || '').trim(), doneBy(x)].join('\u0001'));
+    window.__rcDoneIds = done.map(l => l.id);
+    const doneHtml = doneGroups.map(g => {
+      g = g.slice().sort(byDate);
+      const ids = g.map(l => l.id).join(',');
+      const ack = `<a href="javascript:void(0)" onclick="roomCoordAck('${ids}')" style="font-size:11px;color:var(--text-3)">知道了</a>`;
+      if (g.length === 1) return `<div style="font-size:12px;margin-top:4px;color:#2a7a3a">${doneLine(g[0])}　<span style="color:var(--text-3)">${ccEsc(g[0].course_name || '')}</span>　${ack}</div>`;
+      const x0 = xOf(g[0]);
+      const latest = g.map(l => new Date(xOf(l).done_at || l.created_at)).sort((a, b) => b - a)[0];
+      const wk = weekTxt(g);
+      return `<div style="font-size:12px;margin-top:4px;color:#2a7a3a">✓ <b>${ccEsc(g[0].course_name || '')}</b>　${ccEsc(numsTxt(g))}（共 ${g.length} 回）　${ccEsc(dateRange(g))}${wk ? '　' + wk : ''} → ${ccEsc(x0.done_room)}（${ccEsc(doneBy(x0))}，${latest.getMonth() + 1}/${latest.getDate()}）　<a href="javascript:void(0)" onclick="var d=this.parentNode.querySelector('.rc-det');d.style.display=d.style.display==='none'?'block':'none';this.textContent=d.style.display==='none'?'展开':'收起'" style="font-size:11px;color:var(--text-3)">展开</a>　${ack}<div class="rc-det" style="display:none;margin-left:14px">${g.map(l => `<div>${doneLine(l)}</div>`).join('')}</div></div>`;
+    }).join('');
+    const pendReason = x => x.reason === 'no_room' ? '还没排教室' : x.reason === 'released' ? ccEsc('原 ' + (x.room_name || '') + ' 教室已释放') : x.reason === 'changed' ? ccEsc((x.note || '日期 / 时间有调整') + '，' + (x.room_name || '') + ' 待总务确认') : ccEsc((x.room_name || '') + ' 被' + (x.blocker || '别的课') + '占着');
+    const pendGroups = grp(pend, (l, x) => [l.course_name || '', pendReason(x), x.room_name || ''].join('\u0001'));
+    const pendHtml = pendGroups.map(g => {
+      g = g.slice().sort(byDate);
+      const memos = [...new Set(g.map(l => xOf(l).memo).filter(Boolean))];
+      const one = l => { const x = xOf(l); return `${ccEsc(x.label || '')} → ${ccEsc(md2(x.date))}${tm(x)}`; };
+      return `<div style="font-size:12px;margin-top:4px;color:#a33">${ccEsc(g[0].course_name || '')}　${g.length === 1 ? one(g[0]) : ccEsc(numsTxt(g)) + '（共 ' + g.length + ' 回）→ ' + ccEsc(g.map(l => mdOnly(xOf(l).date)).join('、'))}　${pendReason(xOf(g[0]))}${memos.length ? ccEsc('　备注：' + memos.join('；')) : ''}　<span style="color:var(--text-3)">等总务处理</span></div>`;
+    }).join('');
+    const unavWhy = x => x.why || (x.room_name ? '教室 ' + x.room_name + ' 被占用' : '没有可排的教室');
+    const unavGroups = grp(unav, (l, x) => [l.course_name || '', unavWhy(x), x.advice_text || ''].join('\u0001'));
+    const unavHtml = unavGroups.map(g => {
+      g = g.slice().sort(byDate);
+      const x0 = xOf(g[0]);
+      const what = g.length === 1 ? `${ccEsc(x0.label || '')} ${ccEsc(md2(x0.date))}${tm(x0)}` : `${ccEsc(numsTxt(g))}（共 ${g.length} 回：${ccEsc(g.map(l => mdOnly(xOf(l).date) + (String(xOf(l).time || '').split('-')[0] ? ' ' + String(xOf(l).time).split('-')[0] : '')).join('、'))}）`;
+      return `<div style="font-size:12px;margin-top:6px;padding:6px 8px;background:#fff4f1;border:1px solid #f0c8c0;border-radius:4px;color:#a33;line-height:1.6">
+        <b>「${ccEsc(g[0].course_name || '')}」${what} 无法安排教室</b>（${ccEsc(unavWhy(x0))}）。${x0.advice_text ? ccEsc(x0.advice_text) : ''}请在课程安排里调整日期或时间（改好后这条提示会自动消失）。<span style="color:var(--text-3)">　${ccEsc(g[0].actor_label || '总务')} 反馈</span></div>`;
+    }).join('');
     box.innerHTML = `<div style="border:1px solid var(--border);border-radius:6px;padding:8px 12px;margin-bottom:12px;background:var(--surface)">
-      <div style="font-size:12px;font-weight:600">教室协调${unav.length ? `　<span style="color:#c0392b">需要你调整 ${unav.length}</span>` : ''}${pend.length ? `　<span style="color:#c0392b">等总务处理 ${pend.length}</span>` : ''}</div>
-      ${unav.map(l => { const x = xOf(l); return `<div style="font-size:12px;margin-top:6px;padding:6px 8px;background:#fff4f1;border:1px solid #f0c8c0;border-radius:4px;color:#a33;line-height:1.6">
-        <b>「${ccEsc(l.course_name || '')}」${ccEsc(x.label || '')} ${ccEsc(md2(x.date))}${tm(x)} 无法安排教室</b>（${ccEsc(x.why || (x.room_name ? '教室 ' + x.room_name + ' 被占用' : '没有可排的教室'))}）。${x.advice_text ? ccEsc(x.advice_text) : ''}请在课程安排里调整日期或时间（改好后这条提示会自动消失）。<span style="color:var(--text-3)">　${ccEsc(l.actor_label || '总务')} 反馈</span></div>`; }).join('')}
-      ${pend.map(l => { const x = xOf(l); return `<div style="font-size:12px;margin-top:4px;color:#a33">${ccEsc(l.course_name || '')}　${ccEsc(x.label || '')} → ${ccEsc(md2(x.date))}${tm(x)}　${x.reason === 'no_room' ? '还没排教室' : x.reason === 'released' ? ccEsc('原 ' + (x.room_name || '') + ' 教室已释放') : x.reason === 'changed' ? ccEsc((x.note || '日期 / 时间有调整') + '，' + (x.room_name || '') + ' 待总务确认') : ccEsc((x.room_name || '') + ' 被' + (x.blocker || '别的课') + '占着')}${x.memo ? ccEsc('　备注：' + x.memo) : ''}　<span style="color:var(--text-3)">等总务处理</span></div>`; }).join('')}
-      ${done.map(l => { const x = xOf(l); const dt = new Date(x.done_at || l.created_at); return `<div style="font-size:12px;margin-top:4px;color:#2a7a3a">✓ ${ccEsc(md2(x.date))} ${ccEsc(x.label || '')} → ${ccEsc(x.done_room)}（${x.auto ? ccEsc(x.done_by || '自动核对') : '总务 ' + ccEsc(x.done_by || '')}，${dt.getMonth() + 1}/${dt.getDate()}）　<span style="color:var(--text-3)">${ccEsc(l.course_name || '')}</span>　<a href="javascript:void(0)" onclick="roomCoordAck('${l.id}')" style="font-size:11px;color:var(--text-3)">知道了</a></div>`; }).join('')}
+      <div style="font-size:12px;font-weight:600;display:flex;justify-content:space-between;gap:8px"><span>教室协调${unav.length ? `　<span style="color:#c0392b">需要你调整 ${unav.length}</span>` : ''}${pend.length ? `　<span style="color:#c0392b">等总务处理 ${pend.length}</span>` : ''}</span>${done.length ? `<a href="javascript:void(0)" onclick="roomCoordAck(window.__rcDoneIds)" style="font-size:11px;font-weight:400;color:var(--text-3)">全部知道了</a>` : ''}</div>
+      ${unavHtml}
+      ${pendHtml}
+      ${doneHtml}
     </div>`;
   } catch (e) { box.innerHTML = ''; }
 }
 // 「已处理」那行点「知道了」：在 acked_by 里追加 admin-read（不新建字段；不影响总务端的已处理判断）
-async function roomCoordAck(id) {
+async function roomCoordAck(ids) {
   try {
-    const r = await sb(`/rest/v1/sched_change_log?id=eq.${encodeURIComponent(id)}&select=acked_by`, 'GET', null, { cache: 'no-store' });
-    const acked = String((r && r[0] && r[0].acked_by) || '').split(',').map(x => x.trim()).filter(Boolean);
-    if (!acked.includes('admin-read')) acked.push('admin-read');
-    await sb(`/rest/v1/sched_change_log?id=eq.${encodeURIComponent(id)}`, 'PATCH', { acked_by: acked.join(',') });
+    const list = (Array.isArray(ids) ? ids : String(ids || '').split(',')).map(x => String(x).trim()).filter(Boolean);
+    await Promise.all(list.map(async id => {
+      const r = await sb(`/rest/v1/sched_change_log?id=eq.${encodeURIComponent(id)}&select=acked_by`, 'GET', null, { cache: 'no-store' });
+      const acked = String((r && r[0] && r[0].acked_by) || '').split(',').map(x => x.trim()).filter(Boolean);
+      if (!acked.includes('admin-read')) acked.push('admin-read');
+      await sb(`/rest/v1/sched_change_log?id=eq.${encodeURIComponent(id)}`, 'PATCH', { acked_by: acked.join(',') });
+    }));
     loadRoomCoordBox();
   } catch (e) { alert('操作失败：' + e.message); }
 }

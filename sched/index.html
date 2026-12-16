@@ -250,6 +250,7 @@ function renderChangeAlerts(){
 }
 function bindCoord(box,myRole){
   box.querySelectorAll('[data-coordgo]').forEach(b=>b.onclick=()=>coordPanel(b.dataset.coordgo));
+  box.querySelectorAll('[data-coorddet]').forEach(a=>a.onclick=e=>{ e.preventDefault(); const d=a.parentNode.querySelector('.coorddet'); const open=d.style.display==='none'; d.style.display=open?'block':'none'; a.textContent=open?'收起':'展开'; });
   box.querySelectorAll('[data-coordack]').forEach(b=>b.onclick=()=>coordAckGroup(b.dataset.coordack));
   box.querySelectorAll('[data-orphclean]').forEach(b=>b.onclick=()=>coordCleanOrphans(b.dataset.orphclean));
   box.querySelectorAll('[data-orphall]').forEach(b=>b.onclick=()=>coordCleanOrphans(null));
@@ -1025,7 +1026,7 @@ function coordCardHtml(g){
   const nx=coordXOf(newest);
   const who=nx.actor_name||newest.actor_label||'管理员';
   const orph=new Map();   // 遗留占用：课程 id → 占用们
-  const rows=its.map(it=>{
+  const recs=its.map(it=>{
     const x=it.x, lv=it.live, stSt=lv?lv.st:(x.reason==='no_room'?'noroom':'blocked');
     const num=x.num?'第 '+x.num+' 回':String(x.label||'这一回');
     const t5=x.time?String(x.time).split('-').map(coordT5).join('-'):'';
@@ -1042,7 +1043,19 @@ function coordCardHtml(g){
       if(rid!=null&&rid!==''&&lv&&stSt==='blocked'){ const idset=new Set(coordGrpCourses(g.course).map(y=>String(y.id)));
         coordOrphansNear(rid,x.date,lv.sp,idset).forEach(b=>{ const k=String(b.course_id); (orph.get(k)||orph.set(k,[]).get(k)).push(b); }); }
     }
-    return '<div style="margin-top:4px"><b>'+esc(num)+'</b> → <b>'+esc(coordMDW(x.date))+' '+esc(t5)+'</b>'+(x.from&&!/新增/.test(x.from)?' <span class="muted" style="font-size:12px">（原 '+esc(coordFromTxt(x.from))+'）</span>':'')+'<div style="margin-left:14px">'+st+'</div>'+(x.memo?'<div style="margin-left:14px;font-size:12px;color:#555">备注：'+esc(x.memo)+'</div>':'')+'</div>';
+    const from=x.from&&!/新增/.test(x.from)?coordFromTxt(x.from):'';
+    const memo=x.memo||'';
+    return {x,num,t5,rn,st,from,memo,key:[st,t5,rn,memo].join('\u0001')};
+  });
+  const rowHtml=r=>'<div style="margin-top:4px"><b>'+esc(r.num)+'</b> → <b>'+esc(coordMDW(r.x.date))+' '+esc(r.t5)+'</b>'+(r.from?' <span class="muted" style="font-size:12px">（原 '+esc(r.from)+'）</span>':'')+'<div style="margin-left:14px">'+r.st+'</div>'+(r.memo?'<div style="margin-left:14px;font-size:12px;color:#555">备注：'+esc(r.memo)+'</div>':'')+'</div>';
+  const rgrp=new Map(); recs.forEach(r=>{ if(!rgrp.has(r.key)) rgrp.set(r.key,[]); rgrp.get(r.key).push(r); });
+  const rows=[...rgrp.values()].map(g=>{
+    if(g.length===1) return rowHtml(g[0]);
+    const r0=g[0], nums=g.map(r=>r.x.num).filter(Boolean).map(Number).sort((a,b)=>a-b);
+    const numTxt=nums.length===g.length?(nums[nums.length-1]-nums[0]+1===nums.length?'第 '+nums[0]+'–'+nums[nums.length-1]+' 回':'第 '+nums.join('、')+' 回'):'共 '+g.length+' 回';
+    return '<div style="margin-top:4px"><b>'+esc(numTxt)+'</b>（共 '+g.length+' 回）→ <b>'+esc(g.map(r=>coordMD(r.x.date)).join('、'))+' '+esc(r0.t5)+'</b> <a href="#" data-coorddet="1" style="font-size:12px">展开</a>'+
+      '<div style="margin-left:14px">'+r0.st+'</div>'+(r0.memo?'<div style="margin-left:14px;font-size:12px;color:#555">备注：'+esc(r0.memo)+'</div>':'')+
+      '<div class="coorddet" style="display:none;margin-left:14px;border-left:2px solid #eee;padding-left:8px">'+g.map(r=>'<div style="margin-top:3px"><b>'+esc(r.num)+'</b> → '+esc(coordMDW(r.x.date))+' '+esc(r.t5)+(r.from?' <span class="muted" style="font-size:12px">（原 '+esc(r.from)+'）</span>':'')+'</div>').join('')+'</div></div>';
   }).join('');
   const orphHtml=[...orph.entries()].map(([cid,bs])=>{
     const nm=coordCourseName(cid)||bs[0].title||'别的课', all=coordOrphanBks(cid);
