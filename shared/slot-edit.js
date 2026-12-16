@@ -62,7 +62,7 @@ async function sleLoadBookings(ids, ctx) {
 
 // ── 弹窗外壳 ──
 function sleModal(title, body, okText) {
-  sleClose();
+  const old = document.getElementById('sleOverlay'); if (old) old.remove();   // 不能调 sleClose()：它会把刚设好的 sleDraft 清掉
   const el = document.createElement('div');
   el.id = 'sleOverlay';
   el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px';
