@@ -177,6 +177,12 @@ function pgcEnsureCss() {
 .pgc-tl{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:10px;padding:8px 0;border-bottom:1px solid var(--border-light);font-size:11px}
 .pgc-tl:last-child{border-bottom:none}
 .pgc-tl .d{font-size:10px;color:var(--text-3)}
+.pgc-rm-mask{position:fixed;inset:0;z-index:100000;background:rgba(26,24,20,.45);display:flex;align-items:flex-start;justify-content:center;padding:3vh 10px;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.pgc-rm-box{background:#faf7f2;border:1px solid #e8e0d4;border-radius:6px;width:min(1180px,100%);box-shadow:0 8px 30px rgba(0,0,0,.2);
+  --bg:#faf7f2;--surface:#ffffff;--border:#e8e0d4;--border-light:#f0ebe2;--text-primary:#3a2e24;--text-secondary:#6b5c4e;--text-muted:#a8998a;--accent:#555555;--accent-light:#f2ede8;--success:#2a9e6a;--warning:#b87820;--danger:#b03030;color:#3a2e24;font-size:13px;line-height:1.5}
+.pgc-rm-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #e8e0d4;font-size:12px;font-weight:600}
+.pgc-rm-head .x{margin-left:auto;font-size:20px;line-height:1;cursor:pointer;color:#6b5c4e;padding:0 6px}
+.pgc-rm-body{padding:12px 14px}
 @media (max-width:640px){
   .pgc-head{flex-wrap:wrap}.pgc-chips{max-width:100%;justify-content:flex-start}
   .pgc-node{grid-template-columns:96px minmax(0,1fr)}.pgc-node .left{grid-column:1 / -1}
@@ -196,15 +202,81 @@ const PGC_SRC_LABEL = { student: '学生填写', teacher: '老师面谈', admin:
 //      riyuChanged:(sub)=>void  志望理由书批复版上传后的回调
 //      progressAdd:s=>js  timelineEdit:(entry,s)=>js  guaranteedEdit:true（保录学校可编辑）
 //      passEntry:(p,s)=>html  合格志望校的额外按钮 }
+// 这个学生的计划书草稿：看不了文书内容时数据库不会返回草稿行，用「已提交」状态凑一个只含完成稿标记的占位（不含任何内容）
+function pgcDraftFor(s, ctx) {
+  const hidden = typeof docCanView === 'function' && !docCanView(s.id);
+  const st = hidden && typeof docStatusOf === 'function' ? docStatusOf(s.id) : null;
+  return hidden ? (st && st.plan_version_no ? { draft_file_url: '#', updated_at: st.plan_submitted_at } : undefined) : ((ctx && ctx.draftsMap) || {})[s.id];
+}
+
+// ── 学生端进度表弹窗（只读：与学生端「备考规划」同一套 shared/study-roadmap.js，不写库）──
+const PGC_RM = {};      // 学生id → { s, ctx, byName }，由 pgcCardHtml 登记
+let pgcRmToken = 0;
+function pgcRoadmapClose() { const m = document.getElementById('pgc_rm_mask'); if (m) m.remove(); pgcRmToken++; document.removeEventListener('keydown', pgcRoadmapKey); }
+function pgcRoadmapKey(e) { if (e.key === 'Escape') pgcRoadmapClose(); }
+// 面谈预约：与学生端同口径（已确认/已完成）；管理端另按姓名合并没绑定 id 的旧记录，老师端只按 id
+async function pgcRoadmapBookings(s, byName) {
+  const q = f => sb(`/rest/v1/bookings?${f}&status=in.("confirmed","completed")&select=*&order=slot_date.desc`, 'GET', null, { cache: 'no-store' }).catch(() => []);
+  const [a, b] = await Promise.all([q('student_id=eq.' + encodeURIComponent(s.id)), byName && s.name ? q('student_id=is.null&name=eq.' + encodeURIComponent(s.name)) : Promise.resolve([])]);
+  const seen = {}, out = [];
+  (a || []).concat(b || []).forEach(x => { if (x && !seen[x.id]) { seen[x.id] = 1; out.push(x); } });
+  return out.sort((x, y) => String(y.slot_date || '').localeCompare(String(x.slot_date || '')));
+}
+// 面试稿题数：与学生端 ivsReminderLoad 同口径（默认志望校的题库 + 必答完成度）；看不了文书内容时不算
+async function pgcRoadmapInterviewText(s, plans, hidden) {
+  if (hidden || typeof ivbForStudent !== 'function' || typeof ivbProgress !== 'function') return '';
+  try {
+    const bank = await ivbForStudent(s, ivbDefaultPlan(plans), '');
+    if (!bank) return '';
+    const [subs, extras] = await Promise.all([
+      sb(`/rest/v1/riyu_submissions?student_id=eq.${encodeURIComponent(s.id)}&kind=eq.${RIYU_INTERVIEW_KIND}&select=*`, 'GET', null, { cache: 'no-store' }).catch(() => []),
+      ivbExtrasLoad(s.id),
+    ]);
+    const pr = ivbProgress(bank, subs || [], ivbDefaultSchool(plans), null, extras);
+    return pr.total ? `面试稿 ${pr.done}/${pr.total} 题` : '';
+  } catch (e) { return ''; }
+}
+async function pgcRoadmapOpen(sid) {
+  const reg = PGC_RM[sid]; if (!reg) return;
+  pgcEnsureCss();
+  pgcRoadmapClose();
+  const my = ++pgcRmToken;
+  const { s, ctx, byName } = reg;
+  const m = document.createElement('div');
+  m.id = 'pgc_rm_mask'; m.className = 'pgc-rm-mask';
+  m.onclick = e => { if (e.target === m) pgcRoadmapClose(); };
+  m.innerHTML = `<div class="pgc-rm-box"><div class="pgc-rm-head"><span>学生端进度表 · ${pgcEsc(s.name)}</span><span style="font-weight:400;color:#a8998a">只读</span><span class="x" onclick="pgcRoadmapClose()" title="关闭">×</span></div><div class="pgc-rm-body" id="pgc_rm_body"><div style="padding:30px;text-align:center;color:#a8998a">加载中…</div></div></div>`;
+  document.body.appendChild(m);
+  document.addEventListener('keydown', pgcRoadmapKey);
+  const plans = (ctx.plansMap || {})[s.id] || [];
+  const hidden = typeof docCanView === 'function' && !docCanView(s.id);
+  const [bookings, interviewText] = await Promise.all([pgcRoadmapBookings(s, byName), pgcRoadmapInterviewText(s, plans, hidden)]);
+  if (my !== pgcRmToken) return;   // 加载期间已关闭
+  const track = typeof matTrackOf === 'function' ? matTrackOf(s) : '';
+  const data = {
+    timeline: (ctx.timelineMap || {})[s.id] || [],
+    schoolPlans: plans,
+    planDraft: pgcDraftFor(s, ctx) || null,
+    bookings,
+    matItems: typeof matItemsFor === 'function' ? matItemsFor((ctx.matItems || []).filter(it => it.track === track), s) : [],
+    matRows: (ctx.matsMap || {})[s.id] || [],
+    interviewText,
+  };
+  const body = document.getElementById('pgc_rm_body'); if (!body) return;
+  try { body.innerHTML = renderStudyRoadmap(s, data, { readOnly: true }); }
+  catch (e) { body.innerHTML = `<div style="padding:20px;color:#b03030">生成失败：${pgcEsc(e.message || e)}</div>`; }
+}
+
 function pgcCardHtml(s, ctx, o) {
   pgcEnsureCss();
+  PGC_RM[s.id] = { s, ctx, byName: o.mode === 'admin' };
   const timeline = (ctx.timelineMap || {})[s.id] || [];
   const latest = getLatestProgress(timeline);
   const plans = (ctx.plansMap || {})[s.id] || [];
   const docHidden = typeof docCanView === 'function' && !docCanView(s.id);   // 看不了文书内容：只显示状态（seed/student_docs_scope.sql）
   const _dst = docHidden && typeof docStatusOf === 'function' ? docStatusOf(s.id) : null;
   // 看不了内容时数据库不会返回草稿行：用状态函数拿到的「已提交」凑一个只含完成稿标记的占位，让节点进度照常判断（不含任何内容）
-  const draft = docHidden ? (_dst && _dst.plan_version_no ? { draft_file_url: '#', updated_at: _dst.plan_submitted_at } : undefined) : (ctx.draftsMap || {})[s.id];
+  const draft = pgcDraftFor(s, ctx);
   const subs = ((ctx.riyuSubsMap = ctx.riyuSubsMap || {})[s.id] = (ctx.riyuSubsMap[s.id] || []));
   const gakubu = (typeof isGakubuStudent === 'function') && isGakubuStudent(s);
   const nodes = pgcNodes(s, latest, plans, draft, ctx);
@@ -236,7 +308,7 @@ function pgcCardHtml(s, ctx, o) {
   </div>`;
 
   // ── 2. 节点进度（项目名｜现状｜距最晚节点，三列对齐）──
-  const secNodes = `<div class="pgc-sec"><div class="pgc-title">节点进度 <span class="sub">· ${routeShort}${ep ? (ep.season === 'winter' ? `・12月出愿・${ep.y + 1}年1月考试` : '・7月出愿8月考试') : nodes.route === 'winter' ? '・12月出愿1月考试' : nodes.route === 'next_summer' ? '・语言按冬季要求・次年7月出愿8月考试' : '・7月出愿8月考试'}${o.canEditRoute ? ` <button onclick="event.stopPropagation();pgExamOpen('${pgcJs(s.id)}')" style="font-size:10px;padding:0 6px;margin-left:4px;border:1px solid var(--border-light);background:none;color:var(--text-2);border-radius:3px;cursor:pointer">✎ 修改</button>` : ''}</span></div>
+  const secNodes = `<div class="pgc-sec"><div class="pgc-title">节点进度 <span class="sub">· ${routeShort}${ep ? (ep.season === 'winter' ? `・12月出愿・${ep.y + 1}年1月考试` : '・7月出愿8月考试') : nodes.route === 'winter' ? '・12月出愿1月考试' : nodes.route === 'next_summer' ? '・语言按冬季要求・次年7月出愿8月考试' : '・7月出愿8月考试'}<button onclick="event.stopPropagation();pgcRoadmapOpen('${pgcJs(s.id)}')" style="font-size:10px;padding:0 6px;margin-left:4px;border:1px solid var(--border-light);background:none;color:var(--text-2);border-radius:3px;cursor:pointer">📅 学生端进度表</button>${o.canEditRoute ? ` <button onclick="event.stopPropagation();pgExamOpen('${pgcJs(s.id)}')" style="font-size:10px;padding:0 6px;margin-left:4px;border:1px solid var(--border-light);background:none;color:var(--text-2);border-radius:3px;cursor:pointer">✎ 修改</button>` : ''}</span></div>
     ${o.canEditRoute ? `<div id="pgcroute_${pgcEsc(s.id)}" style="display:none"></div>` : ''}
     ${nodes.items.map(it => `<div class="pgc-node"><span class="nm">${pgcEsc(it.label)}</span><span class="cur">${pgcEsc(it.cur)}</span><span class="left" style="color:${it.color}">${pgcEsc(it.txt)}</span></div>`).join('')}</div>`;
 
