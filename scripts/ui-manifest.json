@@ -584,6 +584,28 @@
           ]
         }
       ]
+    },
+    {
+      "name": "考学进度卡片：学生端进度表弹窗（只读）",
+      "checks": [
+        {
+          "file": "shared/progress-card.js",
+          "define": [
+            "pgcRoadmapOpen",
+            "pgcRoadmapClose"
+          ],
+          "text": [
+            "学生端进度表"
+          ]
+        },
+        {
+          "file": "shared/study-roadmap.js",
+          "define": [
+            "buildStudyRoadmap",
+            "renderStudyRoadmap"
+          ]
+        }
+      ]
     }
   ]
 }
