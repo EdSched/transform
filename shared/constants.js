@@ -2411,3 +2411,32 @@ function docStatusHtml(sid) {
   const t = docStatusText(sid);
   return `<div style="font-size:11px;color:var(--text-2)">${(typeof esc === 'function' ? esc : x => x)(t || '暂无文书提交')} <span style="color:var(--text-3);font-size:10px;margin-left:6px">${DOC_SCOPE_HINT}</span></div>`;
 }
+
+// 公共：复制文字并弹轻提示（约 1.5 秒消失，不挡列表）。其他列表可复用：copyTextToast('陈佳源')
+// 返回 Promise<boolean>；先用 navigator.clipboard，失败回退 textarea + execCommand('copy')
+function copyTextToast(text, label) {
+  text = String(text == null ? '' : text);
+  const showT = (msg, bad) => {
+    let el = document.getElementById('copyToastLight');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'copyToastLight';
+      el.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:99999;padding:6px 16px;border-radius:16px;font-size:12px;color:#fff;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.2);transition:opacity .2s';
+      document.body.appendChild(el);
+    }
+    el.style.background = bad ? '#b03a2e' : '#1a1814'; el.textContent = msg; el.style.opacity = '1';
+    clearTimeout(el._t); el._t = setTimeout(() => { el.style.opacity = '0'; }, 1500);
+  };
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy'); document.body.removeChild(ta); return ok;
+    } catch (e) { return false; }
+  };
+  const done = ok => { showT(ok ? '已复制：' + (label || text) : '复制失败，请手动选中', !ok); return ok; };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text).then(() => done(true), () => done(fallback()));
+  }
+  return Promise.resolve(done(fallback()));
+}

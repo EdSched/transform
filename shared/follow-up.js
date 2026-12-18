@@ -182,6 +182,14 @@ function tmSetExReason(k) { tmExReason = k || ''; tmShown0(); tmRenderList(); }
 function tmSetView(v) { tmView = v; tmShown0(); tmRenderList(); }
 function tmSetGroup(g) { tmGroup = tmEffGroup === g ? '' : g; tmShown0(); tmRenderList(); }
 function tmStuName(id) { const s = ((tmData && tmData.students) || []).find(x => x.id === id); return s ? s.name : ''; }
+// 点姓名：复制纯姓名 + 展开（已展开只复制不收起；拖选了文字则不处理）
+function tmNameClick(ev, id, name) {
+  ev.stopPropagation();
+  const sel = window.getSelection && String(window.getSelection() || '');
+  if (sel) return;
+  copyTextToast(String(name || '').trim());
+  if (tmExpandedId !== id) { tmExpandedId = id; tmRenderList(); }
+}
 function tmToggle(id) { tmExpandedId = tmExpandedId === id ? null : id; tmRenderList(); }
 
 // 近 6 个月小方格（每月一格）
@@ -241,7 +249,7 @@ function tmRenderList() {
     if (false && r.st.group !== lastG) { lastG = r.st.group; const t = TM_GROUPS.find(x => x[0] === lastG)[1].replace(/^(\S+) /, '$1 ' + w); head = `<div style="font-size:11px;font-weight:600;color:var(--text-2);margin:12px 0 6px">${t}（${cnt(lastG)}）</div>`; }
     return head + `<div style="background:var(--surface);border:1px solid var(--border);border-radius:4px;overflow:hidden;margin-bottom:6px">
       <div onclick="tmToggle('${s.id}')" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 14px;cursor:pointer;${open ? 'background:var(--bg)' : ''}">
-        <span style="font-size:13px;font-weight:600">${fuEsc(s.name)}</span>
+        <span data-name="${fuEsc(s.name)}" title="点击复制姓名并展开" onclick="tmNameClick(event,'${s.id}',this.dataset.name)" style="font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline dashed rgba(0,0,0,.25);text-underline-offset:3px">${fuEsc(s.name)}</span>
         <span onclick="event.stopPropagation();fuOpenDetail('${s.id}')" style="font-size:10px;border:1px solid var(--border);border-radius:3px;padding:1px 7px;cursor:pointer;background:var(--surface);color:var(--text-2)">📄 档案详情</span>
         <span onclick="event.stopPropagation();tmGenReminder('${s.id}')" style="font-size:10px;border:1px solid var(--border);border-radius:3px;padding:1px 7px;cursor:pointer;background:var(--surface);color:var(--text-2)">✉ 联络文字</span>
         <span style="font-size:11px;color:var(--text-3)">${fuEsc(MAJORS[s.major] || s.major || '')}</span>
