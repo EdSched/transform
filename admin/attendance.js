@@ -141,6 +141,34 @@ async function toggleInclassPanel(sessionId){
   ${missing.length?`<div style="font-size:11px;color:var(--warn,#b8860b);margin-top:8px">未交 ${missing.length} 人：${missing.map(m=>admEsc(m.name)).join('、')}</div>`:(subs.length?'<div style="font-size:11px;color:var(--ok);margin-top:8px">必修学生全部已交</div>':'')}`;
 }
 
+// 出席状况：只看一个人（学生出席详情，组件在 shared/attendance-detail.js）
+let attStuFilter='';   // 选中的学生 id，空 = 全部学生（班级矩阵）
+let attStuQ='';        // 学生下拉的搜索字
+function attOpenStudentDetail(id){ attKind='big'; attView='status'; attStuFilter=String(id); renderAttendancePage(document.getElementById('mainContent')); }
+function attSetStuFilter(v){ attStuFilter=v; renderAttendancePage(document.getElementById('mainContent')); }
+function attSetStuQ(v){
+  attStuQ=v;
+  const sel=document.getElementById('att_stu_sel'); if(!sel) return;
+  sel.innerHTML=attStuOptions();
+}
+function attStuOptions(){
+  const q=attStuQ.trim().toLowerCase();
+  let list=(cachedStudents||[]).filter(s=>(s.status==='active'||!s.status)&&scopeStudent(s)&&sourceAllowed(s,mgrSources()));
+  if(q) list=list.filter(s=>String(s.name||'').toLowerCase().includes(q));
+  list=list.sort((a,b)=>(a.name||'').localeCompare(b.name||'','zh')).slice(0,200);
+  const cur=attStuFilter&&(cachedStudents||[]).find(s=>String(s.id)===attStuFilter);
+  if(cur&&!list.some(s=>String(s.id)===attStuFilter)) list.unshift(cur);
+  return `<option value="">全部学生</option>`+list.map(s=>`<option value="${s.id}"${String(s.id)===attStuFilter?' selected':''}>${admEsc(s.name)}${s.major?'（'+admEsc(MAJORS[s.major]||s.major)+'）':''}</option>`).join('');
+}
+function attStuFilterBar(){
+  return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+    <span style="font-size:11px;color:var(--text-3)">只看一个人</span>
+    <input type="text" placeholder="输入姓名搜索" value="${admEsc(attStuQ)}" oninput="attSetStuQ(this.value)" style="font-size:12px;padding:5px 8px;border:1px solid var(--border);border-radius:4px;width:130px">
+    <select id="att_stu_sel" onchange="attSetStuFilter(this.value)" style="font-size:12px;padding:5px 8px;border:1px solid var(--border);border-radius:4px;min-width:160px">${attStuOptions()}</select>
+    ${attStuFilter?'<button class="btn btn-outline btn-sm" onclick="attSetStuFilter(\'\')">返回全部</button>':''}
+  </div>`;
+}
+
 let attKind='big';     // big 大课 | vip VIP 上课情况（shared/vip-lessons.js）
 function setAttKind(k){attKind=k;renderAttendancePage(document.getElementById('mainContent'))}
 function attKindChips(){
@@ -202,7 +230,9 @@ function renderAttendancePage(mc){
     </div>
   </div>
   ${admAwBarHtml()}
-  <div style="background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:14px;margin-bottom:16px">
+  ${attView==='status'?attStuFilterBar():''}
+  ${attView==='status'&&attStuFilter?'<div id="att_stu_detail" style="background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:14px;margin-bottom:16px"></div>':''}
+  <div style="${attView==='status'&&attStuFilter?'display:none;':''}background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:14px;margin-bottom:16px">
     <div style="display:flex;gap:16px;flex-wrap:wrap">
       <div>
         <div style="font-size:10px;color:var(--text-3);letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px">课程属性</div>
@@ -233,7 +263,8 @@ function renderAttendancePage(mc){
     </div>
     ${!attTypeFilter&&!attPeriodFilter&&!attAttFilter?'<div style="font-size:11px;color:var(--text-3);margin-top:10px">请选择课程属性或期数查看课次</div>':''}
   </div>
-  ${attTypeFilter||attPeriodFilter||attCampusFilter||attAttFilter ? renderSessionList(filteredCourses) : ''}`;
+  ${attView==='status'&&attStuFilter ? '' : (attTypeFilter||attPeriodFilter||attCampusFilter||attAttFilter ? renderSessionList(filteredCourses) : '')}`;
+  if(attView==='status'&&attStuFilter) asdRender('att_stu_detail',attStuFilter,{onChange:()=>{}});
   if(!Object.keys(attHwCount).length) attLoadHwCounts();
   if(!attIcLoaded) attLoadIcCounts();
   if(admAwOpen) admAwMount();
@@ -929,9 +960,12 @@ function renderAttStatusView(sessions, courses){
     if(!students.length&&courseAttMode(course)!=='open') return '';
     const hwSess=sess.filter(s=>s.homework_enabled&&!attIsCancelled(s));
     const isOpen=courseAttMode(course)==='open';
+    // 每节课有没有人被点过名（全班都没记录 = 老师未点名，不进出席率分母）；记录按 课次|学生 建索引
+    const attTaken={}, recIdx={};
+    cachedSessionRecords.forEach(r=>{ if(!sessIds.has(r.session_id)) return; if(r.attendance_status!=null) attTaken[r.session_id]=true; if(r.student_id) recIdx[r.session_id+'|'+r.student_id]=r; recIdx[r.session_id+'|n:'+r.student_name]=recIdx[r.session_id+'|n:'+r.student_name]||r; });
     const head=`<thead><tr>
           <th style="width:110px;position:sticky;left:0;background:var(--bg);z-index:1">学生</th>
-          ${sess.map(s=>{const f=fmtSessionDate(s.session_date);return `<th style="width:56px;text-align:center;font-size:10px" title="第${s.session_number}回 ${s.session_title||''}">${f.short}${s.homework_enabled?'<div style="font-size:8px;color:var(--accent)">📝</div>':''}</th>`}).join('')}
+          ${sess.map(s=>{const f=fmtSessionDate(s.session_date);const untk=!attIsCancelled(s)&&s.session_date<jstToday()&&!attTaken[s.id];return `<th style="width:56px;text-align:center;font-size:10px" title="第${s.session_number}回 ${s.session_title||''}${untk?'（全班都没有记录，老师未点名，不计入出席率）':''}">${f.short}${untk?'<div style="font-size:8px;color:var(--text-3);font-weight:400">未点名</div>':''}${s.homework_enabled?'<div style="font-size:8px;color:var(--accent)">📝</div>':''}</th>`}).join('')}
           @@RATE@@
           ${hwSess.length?'<th style="width:64px;text-align:center;font-size:10px">交作业</th>':''}
         </tr></thead>`;
@@ -940,33 +974,38 @@ function renderAttStatusView(sessions, courses){
         ${head.replace('@@RATE@@',`<th style="width:64px;text-align:center;font-size:10px">${elective?'出席':'出席率'}</th>`)}
         <tbody>
           ${list.map(stu=>{
-            let att=0, rec=0, hw=0, hwNeed=0;
+            let att=0, hw=0, hwNeed=0;
             const startD=studentStartDate(stu);
-            const cells=sess.map(s=>{
+            // 出席率口径只此一处：shared/monthly-report.js 的 attStatCalc（未记录算没出席、请假不进分母、报名前不计、没点名的课不计）
+            const stat=attStatCalc(stu,sess.map(s=>({date:s.session_date,cancelled:attIsCancelled(s),rec:recIdx[s.id+'|'+stu.id]||recIdx[s.id+'|n:'+stu.name]||null,taken:!!attTaken[s.id]})));
+            const cells=sess.map((s,i)=>{
               if(attIsCancelled(s)) return `<td style="text-align:center;font-size:10px;color:var(--text-3)" title="休讲 · 不记出席">休讲</td>`;
-              const r=cachedSessionRecords.find(x=>x.session_id===s.id&&x.student_name===stu.name);
+              const r=recIdx[s.id+'|'+stu.id]||recIdx[s.id+'|n:'+stu.name]||null;
               const submitted=!!(attHwSubs[s.id]&&attHwSubs[s.id].has(stu.name));
-              const applies=elective||sessionCountsFor(stu,s.session_date);   // 报名前的课次对这个学生不适用
+              const mk=stat.marks[i];
+              const applies=elective||mk!=='pre';   // 起算日之前的课次对这个学生不适用
               if(applies&&s.homework_enabled) hwNeed++;
-              if(r){ if(applies) rec++; if(attPresent(r.attendance_status)) att++; }
+              if(r&&attPresent(r.attendance_status)) att++;
               if(submitted) hw++;
-              if(!applies&&!(r&&attPresent(r.attendance_status))){
-                return `<td style="text-align:center;font-size:12px" title="报名前（${startD} 报名）${submitted?' · 已交作业':''}"><span style="color:var(--border)">·</span>${submitted?'<span style="font-size:8px;color:var(--accent)">📝</span>':''}</td>`;
+              if(!elective&&mk==='pre'){
+                return `<td style="text-align:center;font-size:12px" title="报名前（${startD} 起算）${submitted?' · 已交作业':''}"><span style="color:#bbb">·</span>${submitted?'<span style="font-size:8px;color:var(--accent)">📝</span>':''}</td>`;
               }
               const mark=elective?(!r||!attPresent(r.attendance_status)?'':attIsLate(r.attendance_status)?'<span style="color:#b8860b">迟</span>':'<span style="color:var(--ok)">✓</span>')
-                : !r?'<span style="color:var(--text-3)">─</span>'
-                : attIsLate(r.attendance_status)?'<span style="color:#b8860b">迟</span>'
-                : attPresent(r.attendance_status)?'<span style="color:var(--ok)">✓</span>'
-                : '<span style="color:var(--danger)">✗</span>';
-              return `<td style="text-align:center;font-size:12px" title="${r?attStatusLabel(r.attendance_status):'未记录'}${submitted?' · 已交作业':''}">${mark}${submitted?'<span style="font-size:8px;color:var(--accent)">📝</span>':''}</td>`;
+                : mk==='late'?'<span style="color:#b8860b">迟</span>'
+                : mk==='ok'?'<span style="color:var(--ok)">✓</span>'
+                : mk==='leave'?'<span style="color:var(--text-2)">假</span>'
+                : mk==='absent'?'<span style="color:var(--danger)">✗</span>'
+                : '<span style="color:var(--text-3)">—</span>';
+              return `<td style="text-align:center;font-size:12px" title="${r&&r.attendance_status!=null?attStatusLabel(r.attendance_status):'未记录'}${submitted?' · 已交作业':''}">${mark}${submitted?'<span style="font-size:8px;color:var(--accent)">📝</span>':''}</td>`;
             }).join('');
-            const rate=rec?Math.min(100,Math.round(att/rec*100)):0;
+            const rate=stat.rate;
+            const rateTip=`应到 ${stat.should} · 出席 ${stat.present} · 迟到 ${stat.late} · 缺席 ${stat.absent} · 请假 ${stat.leave} · 未记录 ${stat.none}${stat.untaken?' · 未点名 '+stat.untaken+' 回':''}`;
             const sgn=elective?'':signupNote(stu,sess[0]&&sess[0].session_date);
             return `<tr>
-              <td style="font-size:11px;font-weight:600;position:sticky;left:0;background:var(--surface)">${stu.name}${sgn?`<span style="font-size:9px;font-weight:400;color:var(--text-3);margin-left:4px">${sgn}</span>`:''}${stu._nonMember?'<span style="font-size:9px;font-weight:400;color:var(--text-3);margin-left:4px">非成员</span>':''}${elective?`<span style="font-size:9px;font-weight:400;color:var(--text-3);margin-left:4px">${MAJORS[stu.major]||stu.major||''}</span>`:''}</td>
+              <td style="font-size:11px;font-weight:600;position:sticky;left:0;background:var(--surface)"><span onclick="attOpenStudentDetail('${stu.id}')" style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px" title="点开看这个学生整期出席">${stu.name}</span>${sgn?`<span style="font-size:9px;font-weight:400;color:var(--text-3);margin-left:4px">${sgn}</span>`:''}${stu._nonMember?'<span style="font-size:9px;font-weight:400;color:var(--text-3);margin-left:4px">非成员</span>':''}${elective?`<span style="font-size:9px;font-weight:400;color:var(--text-3);margin-left:4px">${MAJORS[stu.major]||stu.major||''}</span>`:''}</td>
               ${cells}
               ${elective?`<td style="text-align:center;font-size:11px;color:${att?'var(--ok)':'var(--text-3)'}">${att?'出席 '+att+' 回':'—'}</td>`
-                :`<td style="text-align:center;font-size:11px;color:${!rec?'var(--text-3)':rate>=80?'var(--ok)':rate>=60?'var(--warn)':'var(--danger)'}">${rec?rate+'%':'—'}</td>`}
+                :`<td title="${rateTip}" style="text-align:center;font-size:11px;color:${rate==null?'var(--text-3)':rate>=80?'var(--ok)':rate>=60?'var(--warn)':'var(--danger)'}">${rate==null?'—':rate+'%'}</td>`}
               ${hwSess.length?`<td style="text-align:center;font-size:11px;color:${hw>=hwNeed?'var(--ok)':hw?'var(--warn)':'var(--text-3)'}">${Math.min(hw,hwNeed)}/${hwNeed}</td>`:''}
             </tr>`;
           }).join('')}
@@ -989,7 +1028,7 @@ function renderAttStatusView(sessions, courses){
     return `<div style="margin-bottom:18px;background:var(--surface);border:1px solid var(--border);border-radius:4px;overflow:hidden">
       <div style="background:${color.bg};color:${color.text};padding:8px 14px;font-size:12px;font-weight:600;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
         <span>${course.name}</span>
-        <span style="font-size:10px;opacity:.75">${sess.filter(x=>!attIsCancelled(x)).length}回 · ${isOpen?'必修 '+members.length+' 人':members.length+'人'}　✓出席 ✗缺席 ─未记录 ·报名前 · 📝已交作业</span>
+        <span style="font-size:10px;opacity:.75">${sess.filter(x=>!attIsCancelled(x)).length}回 · ${isOpen?'必修 '+members.length+' 人':members.length+'人'}　✓出席 迟=迟到(算出席) 假=请假 ✗缺席 —未记录 ·报名前 · 📝已交作业</span>
       </div>
       ${body}
     </div>`;

@@ -6,7 +6,20 @@ function ymNextFirst(ym){ const [y,m]=String(ym).split('-').map(Number); return 
 function localDateStr(d){ d = d || new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 // 学生开始算出席 / 作业的日期（YYYY-MM-DD），取档案「报名时间」signup_date（自由文本：2026-07-12 / 2026/7/12 / 2026年7月12日 / 2026年7月 / 2026.7）
 // 只有年月 = 当月 1 日；空或解析不了 = ''（不限，所有课次照常算）
+// 优先级：手动设定的正式上课日 formal_start_date > 报名日 signup_date（签约时间与报名时间共用这一栏）> 没有（= 所有课次照常算）
 function studentStartDate(s) {
+  const fs = String((s && s.formal_start_date) || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fs)) return fs;
+  return studentSignupDate(s);
+}
+// 起算日和来源：{ date, source: 'manual' | 'signup' | '' }
+function studentStartInfo(s) {
+  const fs = String((s && s.formal_start_date) || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fs)) return { date: fs, source: 'manual' };
+  const d = studentSignupDate(s);
+  return d ? { date: d, source: 'signup' } : { date: '', source: '' };
+}
+function studentSignupDate(s) {
   const str = String((s && s.signup_date) || '');
   let m = /(\d{2,4})\s*年\s*(\d{1,2})\s*月\s*(?:(\d{1,2})\s*[日号])?/.exec(str);
   if (!m) m = /(\d{4})\s*[\-\/\.]\s*(\d{1,2})(?:\s*[\-\/\.]\s*(\d{1,2}))?/.exec(str);

@@ -491,6 +491,7 @@ async function openStudentDetail(id){
       <button class="btn btn-outline btn-sm" onclick="closeModal('studentDetailModal');openStudentModal('${id}')">✏ 编辑档案</button>
       ${mgrPageAllowed('progress')?`<button class="btn btn-outline btn-sm" onclick="pgFromDetail('${id}')">📊 考学进度</button>`:''}
       ${mgrPageAllowed('monthly')?`<button class="btn btn-outline btn-sm" onclick="openMonthlyReport('${id}',this.dataset.n)" data-n="">📅 月度学习情况</button>`:''}
+      ${mgrPageAllowed('monthly')||mgrPageAllowed('attendance')?`<button class="btn btn-outline btn-sm" onclick="asdOpen('${id}')">出席汇总</button>`:''}
       <button class="btn btn-outline btn-sm" onclick="focusOpenSummary('${id}')">📋 学生概要</button>
       <button class="btn btn-outline btn-sm" onclick="sflOpen('${id}')">📁 学生文件</button>` });
     if(!s){ box.innerHTML='<div style="font-size:12px;color:var(--text-3)">未找到该学生档案</div>'; return; }
