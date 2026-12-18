@@ -182,13 +182,13 @@ function tmSetExReason(k) { tmExReason = k || ''; tmShown0(); tmRenderList(); }
 function tmSetView(v) { tmView = v; tmShown0(); tmRenderList(); }
 function tmSetGroup(g) { tmGroup = tmEffGroup === g ? '' : g; tmShown0(); tmRenderList(); }
 function tmStuName(id) { const s = ((tmData && tmData.students) || []).find(x => x.id === id); return s ? s.name : ''; }
-// 点姓名：复制纯姓名 + 展开（已展开只复制不收起；拖选了文字则不处理）
+// 点姓名：复制纯姓名 + 展开 / 收起（再点一次收起；拖选了文字则不处理）
 function tmNameClick(ev, id, name) {
   ev.stopPropagation();
   const sel = window.getSelection && String(window.getSelection() || '');
   if (sel) return;
   copyTextToast(String(name || '').trim());
-  if (tmExpandedId !== id) { tmExpandedId = id; tmRenderList(); }
+  tmExpandedId = tmExpandedId === id ? null : id; tmRenderList();
 }
 function tmToggle(id) { tmExpandedId = tmExpandedId === id ? null : id; tmRenderList(); }
 
