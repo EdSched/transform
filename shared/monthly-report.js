@@ -72,6 +72,11 @@ function smsMark(r) {
 // items：按课次顺序 [{ date, cancelled, rec, taken }]；taken = 这节课全班有没有任何人被点过名
 // 返回 { should, present, late, leave, absent, none, actual, untaken, rate, marks[] }，marks 与 items 一一对应：
 //   cancelled / pre / future（还没上）/ untaken（已过但没人点名）/ ok / late / leave / absent / none
+// 「未上课」判定唯一来源：日期晚于今天；或就是今天且全班还没有任何记录（taken=false）。attStatCalc 与出席矩阵、出席详情共用
+function attSessionFuture(date, taken, today) {
+  today = today || jstToday();
+  return !(String(date || '') < today || taken);
+}
 function attStatCalc(student, items, today) {
   today = today || jstToday();
   const start = (typeof studentStartDate === 'function') ? studentStartDate(student) : '';
@@ -81,7 +86,7 @@ function attStatCalc(student, items, today) {
     let m;
     if (it.cancelled) m = 'cancelled';
     else if (start && d < start) m = 'pre';
-    else if (!(d < today || it.taken)) m = 'future';
+    else if (attSessionFuture(d, it.taken, today)) m = 'future';
     else if (!it.taken) { m = 'untaken'; s.untaken++; }
     else {
       s.should++;
