@@ -30,7 +30,8 @@ const fuMe = () => (typeof riyuReviewerName === 'function' ? riyuReviewerName() 
 const TM_KIND = { study: { t: '学习记录', c: '#1a6d3a', ic: '✎' }, waiting: { t: '已联系·等回复', c: '#8a6d10', ic: '✉' }, no_reply: { t: '联系未回复', c: '#b8560b', ic: '✉' }, booked: { t: '已预约面谈', c: '#1a6d3a', ic: '✓' } };
 const TM_GROUPS = [['done', '✓ 已完成'], ['pend', '⏳ 待面谈'], ['noreply', '✉ 已联系'], ['none', '⚠ 无面谈无记录']];
 let tmYm = '';             // 当前查看的月份 YYYY-MM（空 = 本月）
-let tmGroup = '';          // '' 全部 | done | pend | noreply | none
+let tmGroup = null;        // null = 默认（有待面谈就展开它，否则收起） | '' 收起 | done | pend | noreply | none
+let tmEffGroup = '';       // 当前实际展开的分组（渲染时算出）
 let tmExReason = '';       // 「不需频繁联系」里按原因筛选（空 = 全部）
 let tmView = 'need';       // need 需要跟进 | exempt 不需频繁联系
 let tmExpandedId = null;
@@ -175,11 +176,11 @@ function tmRenderShell() {
   <div id="tm_list"></div>`;
   tmRenderList();
 }
-function tmSetYm(ym) { tmYm = ym; tmShown0(); tmRenderShell(); }
+function tmSetYm(ym) { tmYm = ym; tmGroup = null; tmShown0(); tmRenderShell(); }
 function tmShown0() { FU_HOST.reset(); }
 function tmSetExReason(k) { tmExReason = k || ''; tmShown0(); tmRenderList(); }
 function tmSetView(v) { tmView = v; tmShown0(); tmRenderList(); }
-function tmSetGroup(g) { tmGroup = tmGroup === g ? '' : g; tmShown0(); tmRenderList(); }
+function tmSetGroup(g) { tmGroup = tmEffGroup === g ? '' : g; tmShown0(); tmRenderList(); }
 function tmStuName(id) { const s = ((tmData && tmData.students) || []).find(x => x.id === id); return s ? s.name : ''; }
 function tmToggle(id) { tmExpandedId = tmExpandedId === id ? null : id; tmRenderList(); }
 
@@ -222,20 +223,22 @@ function tmRenderList() {
   const all = allRows.filter(r => exView ? (r.ex && (!tmExReason || (fuReasonOf(r.s) || '（没写原因）') === tmExReason)) : !r.ex);
   const cnt = g => all.filter(r => r.st.group === g).length;
   const w = tmMonthWord();
+  tmEffGroup = exView ? '' : (tmGroup === null ? (cnt('pend') > 0 ? 'pend' : '') : tmGroup);
   const vchip = (k, l) => `<div class="filter-chip ${tmView === k ? 'active' : ''}" onclick="tmSetView('${k}')" style="padding:3px 10px;font-size:10px">${l}</div>`;
   const viewChips = vchip('need', '需要跟进') + vchip('exempt', '不需频繁联系 ' + nEx) + '<span style="width:1px;height:14px;background:var(--border);margin:0 4px"></span>';
   const rchip = (k, l) => `<div class="filter-chip ${tmExReason === k ? 'active' : ''}" onclick="tmSetExReason(this.dataset.k)" data-k="${fuEsc(k)}" style="padding:3px 10px;font-size:10px">${fuEsc(l)}</div>`;
   const reasonChips = '<span style="font-size:10px;color:var(--text-3)">原因：</span>' + rchip('', '全部 ' + nEx) + Object.keys(reasons).map(k => rchip(k, k + ' ' + reasons[k])).join('');
-  if (chipBox) chipBox.innerHTML = viewChips + (exView ? reasonChips : '<span style="font-size:10px;color:var(--text-3)">分组：</span>' + TM_GROUPS.map(([k, l]) => `<div class="filter-chip ${tmGroup === k ? 'active' : ''}" onclick="tmSetGroup('${k}')" style="padding:3px 10px;font-size:10px">${l.replace(/^(\S+) /, '$1 ' + w)} ${cnt(k)}</div>`).join(''));
+  if (chipBox) chipBox.innerHTML = viewChips + (exView ? reasonChips : '<span style="font-size:10px;color:var(--text-3)">分组：</span>' + TM_GROUPS.map(([k, l]) => `<div class="filter-chip ${tmEffGroup === k ? 'active' : ''}" onclick="tmSetGroup('${k}')" style="padding:3px 10px;font-size:10px">${l.replace(/^(\S+) /, '$1 ' + w)} ${cnt(k)}</div>`).join(''));
   const ord = { done: 0, pend: 1, noreply: 2, none: 3 };
-  const list = all.filter(r => exView || !tmGroup || r.st.group === tmGroup).sort((a, b) => (ord[a.st.group] - ord[b.st.group]) || (b.streak - a.streak) || a.s.name.localeCompare(b.s.name, 'zh'));
-  const c0 = document.getElementById('tm_count'); if (c0) c0.textContent = list.length;
+  const list = all.filter(r => exView || r.st.group === tmEffGroup).sort((a, b) => (ord[a.st.group] - ord[b.st.group]) || (b.streak - a.streak) || a.s.name.localeCompare(b.s.name, 'zh'));
+  const c0 = document.getElementById('tm_count'); if (c0) c0.textContent = (exView || tmEffGroup) ? list.length : all.length;
+  if (!exView && !tmEffGroup) { listBox.innerHTML = '<div style="padding:14px 4px;font-size:11px;color:var(--text-3)">点击上方分组查看名单</div>'; return; }
   if (!list.length) { listBox.innerHTML = `<div class="empty">${fuEmptyText('没有符合筛选条件的学生')}</div>`; return; }
   let lastG = '';
   listBox.innerHTML = FU_HOST.slice(list).map(r => {
     const s = r.s, open = tmExpandedId === s.id, lastM = r.info.recs[0] ? payrollInterviewPayDate(r.info.recs[0]) : '';
     let head = '';
-    if (!exView && !tmGroup && r.st.group !== lastG) { lastG = r.st.group; const t = TM_GROUPS.find(x => x[0] === lastG)[1].replace(/^(\S+) /, '$1 ' + w); head = `<div style="font-size:11px;font-weight:600;color:var(--text-2);margin:12px 0 6px">${t}（${cnt(lastG)}）</div>`; }
+    if (false && r.st.group !== lastG) { lastG = r.st.group; const t = TM_GROUPS.find(x => x[0] === lastG)[1].replace(/^(\S+) /, '$1 ' + w); head = `<div style="font-size:11px;font-weight:600;color:var(--text-2);margin:12px 0 6px">${t}（${cnt(lastG)}）</div>`; }
     return head + `<div style="background:var(--surface);border:1px solid var(--border);border-radius:4px;overflow:hidden;margin-bottom:6px">
       <div onclick="tmToggle('${s.id}')" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 14px;cursor:pointer;${open ? 'background:var(--bg)' : ''}">
         <span style="font-size:13px;font-weight:600">${fuEsc(s.name)}</span>
