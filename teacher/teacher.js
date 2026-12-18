@@ -1228,7 +1228,10 @@ async function showStudentInfoTeacher(name, studentId) {
   try {
     const { html, student } = await renderStudentDetailCard(studentId || '', { name });
     if (!student) { overlay.remove(); alert(`未找到学生档案：${name}`); return; }
-    overlay.innerHTML = wrap((typeof homePinHtml === 'function' ? `<div style="margin-bottom:8px">${homePinHtml('student', student.id, student.name)}</div>` : '') + html);
+    // 出席汇总：和管理端学生情报同一个组件（shared/attendance-detail.js）；有出席查看权限或月度学习情况入口的老师才有
+    const canAtt = typeof asdOpen === 'function' && typeof smAllowedItems === 'function' && typeof smRecPerm === 'function' && (smRecPerm().view || smAllowedItems().some(x => x[0] === 'monthly'));
+    const attBtn = canAtt ? `<div style="margin-top:12px"><button class="btn btn-outline btn-sm" onclick="asdOpen('${student.id}')">出席汇总</button></div>` : '';
+    overlay.innerHTML = wrap((typeof homePinHtml === 'function' ? `<div style="margin-bottom:8px">${homePinHtml('student', student.id, student.name)}</div>` : '') + html + attBtn);
   } catch (e) {
     overlay.innerHTML = wrap('<div style="font-size:12px;color:var(--danger)">读取失败：' + (e.message || e) + '</div>');
   }

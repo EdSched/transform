@@ -620,6 +620,77 @@
           ]
         }
       ]
+    },
+    {
+      "name": "出席口径 + 学生出席详情（出席汇总）",
+      "checks": [
+        {
+          "file": "shared/monthly-report.js",
+          "define": [
+            "attStatCalc",
+            "smsCalc",
+            "smsMark"
+          ],
+          "call": [
+            {
+              "in": "smsCalc",
+              "fn": "attStatCalc"
+            }
+          ]
+        },
+        {
+          "file": "shared/attendance-detail.js",
+          "define": [
+            "asdRender",
+            "asdOpen",
+            "asdEditStart",
+            "asdSaveStart",
+            "asdDrawMonth"
+          ],
+          "call": [
+            {
+              "in": "asdDraw",
+              "fn": "smsCalc"
+            },
+            {
+              "in": "asdDrawMonth",
+              "fn": "mrCoursesHtml"
+            }
+          ],
+          "text": [
+            "编辑上课日期",
+            "整体汇总",
+            "月度出席"
+          ]
+        },
+        {
+          "file": "admin/attendance.js",
+          "define": [
+            "attOpenStudentDetail",
+            "attStuFilterBar"
+          ],
+          "call": [
+            {
+              "in": "renderAttStatusView",
+              "fn": "attStatCalc"
+            },
+            {
+              "in": "renderAttendancePage",
+              "fn": "asdRender"
+            }
+          ],
+          "text": [
+            "返回全部",
+            "未点名"
+          ]
+        },
+        {
+          "file": "admin/students.js",
+          "text": [
+            "出席汇总"
+          ]
+        }
+      ]
     }
   ]
 }

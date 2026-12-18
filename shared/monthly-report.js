@@ -9,11 +9,11 @@ function tsmDomainOf(major) {
   if (isMajorGroup(major)) return groupDomain(major) || MAJOR_DOMAIN[groupMajors(major)[0]] || '';
   return MAJOR_DOMAIN[major] || '';
 }
-const TSR_MARK = { pre: ['·', '#bbb', '#f4f4f4', '报名前'], ok: ['✓', '#1a6d3a', '#e4f3ea', '出席'], late: ['迟', '#8a6d10', '#fef5e0', '迟到'], leave: ['假', '#5a6a7a', '#eef1f5', '请假'], absent: ['✗', '#c0392b', '#fdecea', '缺席'], untaken: ['·', '#9a9590', '#f3f1ec', '未点名'], future: ['', 'var(--border)', 'transparent', '未上课'], none: ['', 'var(--border)', 'transparent', '未记录'] };
+const TSR_MARK = { pre: ['·', '#bbb', '#f4f4f4', '报名前'], ok: ['✓', '#1a6d3a', '#e4f3ea', '出席'], late: ['迟', '#8a6d10', '#fef5e0', '迟到'], leave: ['假', '#5a6a7a', '#eef1f5', '请假'], absent: ['✗', '#c0392b', '#fdecea', '缺席'], untaken: ['·', '#9a9590', '#f3f1ec', '未点名'], future: ['', 'var(--border)', 'transparent', '未上课'], none: ['—', '#9a9590', '#f3f1ec', '未记录'] };
 
 // ══ 学生出勤・作业统计（月度学习情况、出席・作业列表、重点关注、反馈文字共用，口径只此一处）══
 // 已上课次 = 到今天为止、已经点过名（这节课至少有一条出席记录）的课次；没点名的课不进分母，单独提示「未点名 n 回」
-// 出勤率 = (出席 + 迟到 + 录播回看) ÷ 已上课次；请假单独计；缺席 = 已上课次里没点到的（不含请假）
+// 出勤率 = (出席 + 迟到) ÷ (已上课次 − 请假)，口径见下面的 attStatCalc；缺席 = 有记录但没到；未记录 = 已上课次里没有这个学生的记录
 // 总回数 = 范围内所有课次（含未来），休讲不算
 // 作业：已布置 = 作业已发布的课次，已交 = homework_submissions 里该生已提交的份数，提交率 = 已交 ÷ 已布置；共 = 开了作业的课次总数
 // ym 为空 = 全部（从出席记录上线的 2026 年 10 月期开始，之前的不计），含未来课次
@@ -55,34 +55,55 @@ function smsLoad(ym) {
   p.catch(() => { delete smsCtxCache[k]; });
   return p;
 }
-// 一节课的出席标记：ok 出席 / late 迟到 / leave 请假 / absent 缺席（有记录但没点到）/ none 未记录
+// ══ 出席统计公共函数（出席状况矩阵、学生出席详情、月度学习情况共用，口径只此一处）══
+// 状态：ok 出席 / late 迟到（算出席，单独计数）/ leave 请假（不算出席也不算缺席）/ absent 缺席（有记录但没到）/ none 未记录（没有记录，等同没出席，算入应到）
+// 应到课次 = 日期 ≥ 起算日（studentStartDate）、日期已过（< 今天，或当天已有记录）、不是休讲、这节课全班至少有一人有记录（否则视为老师未点名，不进分母，单独计 untaken）
+// 出席率 = (出席 + 迟到) ÷ (应到 − 请假)；分母为 0 时 rate = null（页面显示「—」）
+// 起算日之前的课次 mark = 'pre'，不进任何统计
+// 一节课一个状态：rec 为该学生这节课的出席记录（没有则 null）
 function smsMark(r) {
-  if (!r) return 'none';
+  if (!r || r.attendance_status == null) return 'none';
   const v = r.attendance_status || '';
   if (['offline', 'online', 'replay'].includes(v)) return 'ok';
   if (v === 'offline_late' || v === 'online_late') return 'late';
   if (v === 'leave') return 'leave';
   return 'absent';
 }
-// 一组课次的统计（sess 已是这个学生的课次）
-function smsCalc(student, sess, ctx) {
-  const today = jstToday();
-  const s = { total: sess.filter(se => sessionCountsFor(student, se.session_date)).length, held: 0, present: 0, late: 0, leave: 0, actual: 0, absent: 0, untaken: 0, rate: null, hwAssigned: 0, hwDone: 0, hwTotal: 0, hwRate: null, marks: [] };
-  sess.forEach(se => {
-    const past = se.session_date <= today, taken = past && ctx.taken.has(String(se.id));
-    const r = ctx.rec[`${se.id}|${student.id}`] || ctx.rec[`${se.id}|n:${student.name}`];
-    if (!sessionCountsFor(student, se.session_date)) {   // 报名前的课次：不算缺席 / 未点名 / 分母 / 作业；有出席记录的照常算出席
-      let pm = 'pre';
-      if (taken && r) { const k = smsMark(r); if (k === 'ok') { s.present++; pm = k; } else if (k === 'late') { s.late++; pm = k; } }
-      s.marks.push({ date: se.session_date, course: se.course_name || '', no: se.session_number, mark: pm, hw: '' });
-      return;
+// items：按课次顺序 [{ date, cancelled, rec, taken }]；taken = 这节课全班有没有任何人被点过名
+// 返回 { should, present, late, leave, absent, none, actual, untaken, rate, marks[] }，marks 与 items 一一对应：
+//   cancelled / pre / future（还没上）/ untaken（已过但没人点名）/ ok / late / leave / absent / none
+function attStatCalc(student, items, today) {
+  today = today || jstToday();
+  const start = (typeof studentStartDate === 'function') ? studentStartDate(student) : '';
+  const s = { should: 0, present: 0, late: 0, leave: 0, absent: 0, none: 0, actual: 0, untaken: 0, rate: null, marks: [] };
+  (items || []).forEach(it => {
+    const d = String(it.date || '');
+    let m;
+    if (it.cancelled) m = 'cancelled';
+    else if (start && d < start) m = 'pre';
+    else if (!(d < today || it.taken)) m = 'future';
+    else if (!it.taken) { m = 'untaken'; s.untaken++; }
+    else {
+      s.should++;
+      m = smsMark(it.rec);
+      if (m === 'ok') s.present++; else if (m === 'late') s.late++; else if (m === 'leave') s.leave++; else if (m === 'absent') s.absent++; else s.none++;
     }
-    let m = past ? 'untaken' : 'future';
-    if (taken) {
-      s.held++;
-      m = r ? smsMark(r) : 'absent';
-      if (m === 'ok') s.present++; else if (m === 'late') s.late++; else if (m === 'leave') s.leave++; else s.absent++;
-    } else if (past) s.untaken++;
+    s.marks.push(m);
+  });
+  s.actual = s.present + s.late;
+  const den = s.should - s.leave;
+  s.rate = den > 0 ? Math.min(100, Math.round(s.actual / den * 100)) : null;
+  return s;
+}
+// 一组课次的统计（sess 已是这个学生的课次）。出勤口径全部来自 attStatCalc；
+// 注意：absent = 缺席 + 未记录（旧字段，重点关注 / 老师端提醒沿用）；absentRec = 只算「有记录的缺席」，none = 未记录
+function smsCalc(student, sess, ctx) {
+  const items = sess.map(se => ({ date: se.session_date, rec: ctx.rec[`${se.id}|${student.id}`] || ctx.rec[`${se.id}|n:${student.name}`] || null, taken: ctx.taken.has(String(se.id)) }));
+  const a = attStatCalc(student, items);
+  const s = { total: sess.filter(se => sessionCountsFor(student, se.session_date)).length, held: a.should, present: a.present, late: a.late, leave: a.leave, absentRec: a.absent, none: a.none, absent: a.absent + a.none, actual: a.actual, untaken: a.untaken, rate: a.rate, hwAssigned: 0, hwDone: 0, hwTotal: 0, hwRate: null, marks: [] };
+  sess.forEach((se, i) => {
+    const m = a.marks[i];
+    if (m === 'pre') { s.marks.push({ date: se.session_date, course: se.course_name || '', no: se.session_number, mark: 'pre', hw: '' }); return; }   // 起算日之前：不进任何统计
     let hw = '';
     if (se.homework_enabled) {
       s.hwTotal++;
@@ -94,8 +115,6 @@ function smsCalc(student, sess, ctx) {
     }
     s.marks.push({ date: se.session_date, course: se.course_name || '', no: se.session_number, mark: m, hw });
   });
-  s.actual = s.present + s.late;
-  s.rate = s.held ? Math.min(100, Math.round(s.actual / s.held * 100)) : null;
   s.hwRate = s.hwAssigned ? Math.round(s.hwDone / s.hwAssigned * 100) : null;
   return s;
 }
@@ -143,7 +162,7 @@ function studentPeriodStats(student, ctx) {
 // 当前期累计缺席（不含请假）：{ n, courses[] }；ctx 用 smsLoad('')
 function smsCurAbsent(student, ctx) {
   const cur = studentPeriodStats(student, ctx).cur;
-  const cs = [...new Set(cur.marks.filter(m => m.mark === 'absent').map(m => m.course).filter(Boolean))];
+  const cs = [...new Set(cur.marks.filter(m => m.mark === 'absent' || m.mark === 'none').map(m => m.course).filter(Boolean))];
   return { n: cur.absent, courses: cs };
 }
 // 文字版（所有地方共用）
@@ -427,7 +446,7 @@ function mrProgressHtml(p, fs) {
 // ══════════════════════════════════
 // 统计数字格：大学院文科本月没布置作业时不显示「交作业」那一格
 function mrStatCells(st, stu) {
-  const cells = [['已上课次', '已上 ' + st.held + ' / 共 ' + st.total + ' 回'], ['出勤（出席+迟到）', st.actual + ' 次'], ['出勤率', st.rate == null ? '—' : st.rate + '%'], ['请假', st.leave + ' 次'], ['缺席', st.absent + ' 次']];
+  const cells = [['已上课次', '已上 ' + st.held + ' / 共 ' + st.total + ' 回'], ['出勤（出席+迟到）', st.actual + ' 次'], ['出勤率', st.rate == null ? '—' : st.rate + '%'], ['请假', st.leave + ' 次'], ['缺席', st.absentRec + ' 次'], ['未记录', st.none + ' 次']];
   if (!mrIsGradHum(stu) || st.hwAssigned > 0) cells.push(['交作业', '已交 ' + st.hwDone + ' / 已布置 ' + st.hwAssigned + '（共 ' + st.hwTotal + ' 次）']);
   return cells;
 }
