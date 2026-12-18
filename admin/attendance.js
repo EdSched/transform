@@ -143,29 +143,41 @@ async function toggleInclassPanel(sessionId){
 
 // 出席状况：只看一个人（学生出席详情，组件在 shared/attendance-detail.js）
 let attStuFilter='';   // 选中的学生 id，空 = 全部学生（班级矩阵）
-let attStuQ='';        // 学生下拉的搜索字
 function attOpenStudentDetail(id){ attKind='big'; attView='status'; attStuFilter=String(id); renderAttendancePage(document.getElementById('mainContent')); }
+let attStuHi=0;        // 联想列表里高亮的那一条
+function attStuName(){ const s=attStuFilter&&(cachedStudents||[]).find(x=>String(x.id)===attStuFilter); return s?s.name:''; }
 function attSetStuFilter(v){ attStuFilter=v; renderAttendancePage(document.getElementById('mainContent')); }
-function attSetStuQ(v){
-  attStuQ=v;
-  const sel=document.getElementById('att_stu_sel'); if(!sel) return;
-  sel.innerHTML=attStuOptions();
+// 联想：姓名子串匹配（学生数据里没有拼音 / 学生编号字段；查询码是登录密码，不拿来搜），最多 8 条
+function attStuMatches(q){
+  q=String(q||'').trim().toLowerCase(); if(!q) return [];
+  return (cachedStudents||[]).filter(s=>(s.status==='active'||!s.status)&&scopeStudent(s)&&sourceAllowed(s,mgrSources())&&String(s.name||'').toLowerCase().includes(q))
+    .sort((a,b)=>(a.name||'').localeCompare(b.name||'','zh')).slice(0,8);
 }
-function attStuOptions(){
-  const q=attStuQ.trim().toLowerCase();
-  let list=(cachedStudents||[]).filter(s=>(s.status==='active'||!s.status)&&scopeStudent(s)&&sourceAllowed(s,mgrSources()));
-  if(q) list=list.filter(s=>String(s.name||'').toLowerCase().includes(q));
-  list=list.sort((a,b)=>(a.name||'').localeCompare(b.name||'','zh')).slice(0,200);
-  const cur=attStuFilter&&(cachedStudents||[]).find(s=>String(s.id)===attStuFilter);
-  if(cur&&!list.some(s=>String(s.id)===attStuFilter)) list.unshift(cur);
-  return `<option value="">全部学生</option>`+list.map(s=>`<option value="${s.id}"${String(s.id)===attStuFilter?' selected':''}>${admEsc(s.name)}${s.major?'（'+admEsc(MAJORS[s.major]||s.major)+'）':''}</option>`).join('');
+function attStuSuggest(q){
+  const box=document.getElementById('att_stu_list'); if(!box) return;
+  if(!String(q||'').trim()){ box.style.display='none'; box.innerHTML=''; return; }
+  const list=attStuMatches(q); attStuHi=0;
+  box.style.display='block';
+  box.innerHTML=list.length?list.map((s,i)=>`<div data-id="${s.id}" onmousedown="event.preventDefault();attSetStuFilter('${s.id}')" onmouseover="attStuHiSet(${i})" style="padding:6px 10px;font-size:12px;cursor:pointer;${i===0?'background:var(--bg)':''}">${admEsc(s.name)}${s.major?'（'+admEsc(MAJORS[s.major]||s.major)+'）':''}</div>`).join(''):'<div style="padding:6px 10px;font-size:12px;color:var(--text-3)">没有找到该学生</div>';
+}
+function attStuHiSet(i){ attStuHi=i; [...document.querySelectorAll('#att_stu_list [data-id]')].forEach((el,k)=>{ el.style.background=k===i?'var(--bg)':''; }); }
+function attStuKey(e){
+  const box=document.getElementById('att_stu_list'); if(!box) return;
+  const items=[...box.querySelectorAll('[data-id]')];
+  if(e.key==='Escape'){ box.style.display='none'; return; }
+  if(!items.length) return;
+  if(e.key==='ArrowDown'){ e.preventDefault(); box.style.display='block'; attStuHiSet((attStuHi+1)%items.length); }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); attStuHiSet((attStuHi-1+items.length)%items.length); }
+  else if(e.key==='Enter'){ e.preventDefault(); const el=items[attStuHi]; if(el) attSetStuFilter(el.dataset.id); }
 }
 function attStuFilterBar(){
   return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
     <span style="font-size:11px;color:var(--text-3)">只看一个人</span>
-    <input type="text" placeholder="输入姓名搜索" value="${admEsc(attStuQ)}" oninput="attSetStuQ(this.value)" style="font-size:12px;padding:5px 8px;border:1px solid var(--border);border-radius:4px;width:130px">
-    <select id="att_stu_sel" onchange="attSetStuFilter(this.value)" style="font-size:12px;padding:5px 8px;border:1px solid var(--border);border-radius:4px;min-width:160px">${attStuOptions()}</select>
-    ${attStuFilter?'<button class="btn btn-outline btn-sm" onclick="attSetStuFilter(\'\')">返回全部</button>':''}
+    <div style="position:relative;width:210px">
+      <input type="text" id="att_stu_input" autocomplete="off" placeholder="输入姓名搜索" value="${admEsc(attStuName())}" ${attStuFilter?'readonly':''} oninput="attStuSuggest(this.value)" onkeydown="attStuKey(event)" onblur="setTimeout(()=>{const b=document.getElementById('att_stu_list');if(b)b.style.display='none'},150)" style="font-size:12px;padding:5px ${attStuFilter?'26px':'8px'} 5px 8px;border:1px solid var(--border);border-radius:4px;width:100%;box-sizing:border-box">
+      ${attStuFilter?'<span onclick="attSetStuFilter(\'\')" title="清空，回到班级出席矩阵" style="position:absolute;right:7px;top:50%;transform:translateY(-50%);cursor:pointer;font-size:15px;line-height:1;color:var(--text-3)">×</span>':''}
+      <div id="att_stu_list" style="display:none;position:absolute;left:0;right:0;top:100%;margin-top:2px;background:var(--surface);border:1px solid var(--border);border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,.12);z-index:20"></div>
+    </div>
   </div>`;
 }
 
