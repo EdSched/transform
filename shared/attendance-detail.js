@@ -57,6 +57,8 @@ function asdDraw(boxId) {
   const info = studentStartInfo(stu);
   const srcLabel = info.source === 'manual' ? '手动设定' : info.source === 'signup' ? '报名日 / 签约日' : '';
   const canEdit = asdCanEdit();
+  const startFuture = !!info.date && info.date > jstToday();
+  const daysTo = startFuture ? Math.round((new Date(info.date + 'T00:00:00Z') - new Date(jstToday() + 'T00:00:00Z')) / 86400000) : 0;
   const editBtn = canEdit ? `<button class="btn btn-outline btn-sm" onclick="asdEditStart('${boxId}')">编辑上课日期</button>` : '';
 
   // 本学生所有必修课次 → 按课程 → 按期
@@ -64,6 +66,7 @@ function asdDraw(boxId) {
   const total = smsCalc(stu, sess, ctx);
   const byCourse = {};
   sess.forEach(se => { (byCourse[String(se.course_id)] = byCourse[String(se.course_id)] || []).push(se); });
+  const today = jstToday(), startD = info.date || '';
   const periods = {};   // 期名 → { key, first, courses[] }
   Object.entries(byCourse).forEach(([cid, list]) => {
     const c = ctx.courseById[cid];
@@ -71,24 +74,39 @@ function asdDraw(boxId) {
     const g = periods[key] = periods[key] || { key, first: '', list: [], courses: [] };
     const first = (c && c.first_session_date) || (list[0] && list[0].session_date) || '';
     if (first > g.first) g.first = first;
+    // 状态由「今天」「起算日」「课次日期」推导：无需记录 / 未开课 / 已开课
+    const dates = list.map(x => String(x.session_date || '')).filter(Boolean).sort();
+    const lastD = dates[dates.length - 1] || '';
+    const firstAfter = dates.find(d => !startD || d >= startD) || '';
+    const st = smsCalc(stu, list, ctx);
+    if (startD && lastD && lastD < startD) return;   // 无需记录：整门课在起算日之前结束，不显示
+    const notStarted = !!firstAfter && firstAfter > today;
     g.list = g.list.concat(list);
-    g.courses.push({ cid, name: list[0].course_name || (c && c.name) || '', first, st: smsCalc(stu, list, ctx) });
+    g.courses.push({ cid, name: list[0].course_name || (c && c.name) || '', first, st, notStarted, firstAfter, list });
   });
+  Object.keys(periods).forEach(k => { if (!periods[k].courses.length) delete periods[k]; });   // 期下全是无需记录 → 整期不显示
   const plist = Object.values(periods).sort((a, b) => b.first.localeCompare(a.first));   // 最近的期在前
-  plist.forEach(g => { g.st = smsCalc(stu, g.list, ctx); g.courses.sort((a, b) => a.name.localeCompare(b.name, 'zh')); });
+  plist.forEach(g => {
+    const started = g.courses.filter(c => !c.notStarted);
+    g.allNotStarted = !started.length;
+    g.st = smsCalc(stu, started.reduce((a, c) => a.concat(c.list), []), ctx);   // 期标题只汇总已开课课程
+    g.courses.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+  });
 
   const head = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
       <div style="font-size:15px;font-weight:600">${asdEsc(stu.name)}</div>
-      <div style="font-size:12px;color:var(--text-2)">${info.date ? `正式上课日：<b>${info.date}</b>（来源：${srcLabel}）` : ''}</div>
+      <div style="font-size:12px;color:var(--text-2)">${info.date ? `正式上课日：<b>${info.date}</b>（来源：${srcLabel}）` : ''}${startFuture ? ' <span style="background:#eee;color:#777;border-radius:3px;padding:1px 7px;font-size:11px;margin-left:4px">未开始上课</span>' : ''}</div>
       <div style="margin-left:auto">${editBtn}</div>
     </div>
     ${info.date ? '' : `<div style="background:#fff4e0;border:1px solid #e8c47a;color:#8a5a00;border-radius:4px;padding:8px 12px;font-size:12px;margin-bottom:12px">未设定上课日，暂按所在班级首节课计算${canEdit ? '。<a href="javascript:void(0)" onclick="asdEditStart(\'' + boxId + '\')" style="color:#8a5a00;font-weight:600">点这里设定</a>' : ''}</div>`}`;
 
   const th = 'style="text-align:center;font-size:10px;color:var(--text-3);font-weight:500;padding:4px 6px"';
   const periodHtml = plist.length ? plist.map(g => {
-    const closed = S.closedPeriods[g.key] !== undefined ? S.closedPeriods[g.key] : g !== plist[0];   // 默认只展开最近的一期
+    const closed = S.closedPeriods[g.key] !== undefined ? S.closedPeriods[g.key] : (g.allNotStarted || g !== (plist.find(x => !x.allNotStarted) || plist[0]));   // 默认只展开最近的一期
     const rows = g.courses.map(c => {
       const open = !!S.openCourses[c.cid];
+      if (c.notStarted) return `<tr style="border-top:1px solid var(--border-light)"><td style="padding:6px 10px;font-size:12px;font-weight:600">${asdEsc(c.name)}</td><td colspan="7" style="padding:6px;font-size:12px"><span style="background:#eee;color:#777;border-radius:3px;padding:1px 7px;font-size:11px">未开课</span> <span style="color:var(--text-3);font-size:11px">首课 ${asdEsc(c.firstAfter)}</span></td></tr>`;
+      if (!c.st.held) return `<tr style="border-top:1px solid var(--border-light)"><td style="padding:6px 10px;font-size:12px;font-weight:600">${asdEsc(c.name)}</td><td colspan="7" style="padding:6px;font-size:12px;color:var(--text-3)">暂无已上课次</td></tr>`;
       const detail = open ? `<tr><td colspan="8" style="padding:4px 10px 10px;background:var(--bg)">${asdMarksHtml(c.st)}</td></tr>` : '';
       return `<tr onclick="asdToggleCourse('${boxId}','${asdEsc(c.cid)}')" style="cursor:pointer;border-top:1px solid var(--border-light)">
         <td style="padding:6px 10px;font-size:12px;font-weight:600">${open ? '▾' : '▸'} ${asdEsc(c.name)}</td>${asdStatRow(c.st)}</tr>${detail}`;
@@ -96,8 +114,8 @@ function asdDraw(boxId) {
     return `<div style="border:1px solid var(--border);border-radius:4px;margin-bottom:10px;overflow:hidden;background:var(--surface)">
       <div onclick="asdTogglePeriod('${boxId}','${asdEsc(g.key)}')" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;background:var(--bg);cursor:pointer">
         <span style="font-size:13px;font-weight:600">${closed ? '▸' : '▾'} ${asdEsc(g.key)}</span>
-        <span style="font-size:11px;color:var(--text-2)">应到 ${g.st.held} · 出席 ${g.st.present} · 迟到 ${g.st.late} · 缺席 ${g.st.absentRec} · 请假 ${g.st.leave} · 未记录 ${g.st.none}</span>
-        <span style="font-size:12px;font-weight:600;margin-left:auto;color:${g.st.rate == null ? 'var(--text-3)' : g.st.rate >= 80 ? 'var(--ok)' : g.st.rate >= 60 ? 'var(--warn)' : 'var(--danger)'}">出席率 ${g.st.rate == null ? '—' : g.st.rate + '%'}</span>
+        ${g.allNotStarted ? '<span style="margin-left:auto;background:#eee;color:#777;border-radius:3px;padding:1px 7px;font-size:11px">未开课</span>' : `<span style="font-size:11px;color:var(--text-2)">应到 ${g.st.held} · 出席 ${g.st.present} · 迟到 ${g.st.late} · 缺席 ${g.st.absentRec} · 请假 ${g.st.leave} · 未记录 ${g.st.none}</span>
+        <span style="font-size:12px;font-weight:600;margin-left:auto;color:${g.st.rate == null ? 'var(--text-3)' : g.st.rate >= 80 ? 'var(--ok)' : g.st.rate >= 60 ? 'var(--warn)' : 'var(--danger)'}">出席率 ${g.st.rate == null ? '—' : g.st.rate + '%'}</span>`}
       </div>
       ${closed ? '' : `<div class="table-scroll"><table style="width:100%;border-collapse:collapse;min-width:480px"><thead><tr><th style="text-align:left;font-size:10px;color:var(--text-3);font-weight:500;padding:4px 10px">课程</th><th ${th}>应到</th><th ${th}>出席</th><th ${th}>迟到</th><th ${th}>缺席</th><th ${th}>请假</th><th ${th}>未记录</th><th ${th}>出席率</th></tr></thead><tbody>${rows}</tbody></table></div>`}
     </div>`;
@@ -105,11 +123,11 @@ function asdDraw(boxId) {
 
   box.innerHTML = `${head}
     <div style="font-size:10px;color:var(--text-3);letter-spacing:.05em;margin-bottom:6px">整体汇总（起算日到今天，全部必修课程合计）</div>
-    ${asdTotalCells(total)}
+    ${total.held > 0 ? asdTotalCells(total) : `<div style="font-size:12px;color:var(--text-2);background:var(--bg);border:1px solid var(--border-light);border-radius:6px;padding:10px 12px">${startFuture ? `尚未开始上课（正式上课日 ${info.date}，还有 ${daysTo} 天）` : '已开始上课，暂无已上课次'}</div>`}
     ${total.untaken ? `<div style="font-size:10px;color:var(--text-3);margin-top:4px">另有 ${total.untaken} 回全班都没有记录（老师未点名），不计入应到</div>` : ''}
     <div style="font-size:10px;color:var(--text-3);letter-spacing:.05em;margin:16px 0 6px">按期分组（点期标题折叠，点课程行看每次课）</div>
     ${periodHtml}
-    <div style="font-size:10px;color:var(--text-3);margin:-2px 0 0">出席率 = (出席 + 迟到) ÷ (应到 − 请假)；未记录算没出席；出席记录从 ${SMS_START} 起统计；选修课不计入</div>
+    <div style="font-size:10px;color:var(--text-3);margin:-2px 0 0">出席率 = (出席 + 迟到) ÷ (应到 − 请假)；未记录算没出席；出席记录从 ${info.date && info.date > SMS_START ? info.date : SMS_START} 起统计；选修课不计入</div>
     <div style="display:flex;align-items:center;gap:10px;margin:18px 0 8px"><div style="font-size:10px;color:var(--text-3);letter-spacing:.05em">月度出席</div>
       <input type="month" id="${boxId}_ym" value="${asdMonthYm || localDateStr().slice(0, 7)}" onchange="asdMonthYm=this.value;asdDrawMonth('${boxId}')" style="font-size:12px;padding:3px 6px;border:1px solid var(--border);border-radius:4px"></div>
     <div id="${boxId}_month"></div>`;
@@ -130,6 +148,8 @@ function asdMarksHtml(st) {
 async function asdDrawMonth(boxId) {
   const S = ASD_STATE[boxId], el = document.getElementById(boxId + '_month'); if (!S || !el) return;
   const ym = (document.getElementById(boxId + '_ym') || {}).value || localDateStr().slice(0, 7);
+  const sd = studentStartDate(S.stu);
+  if (sd && ym < sd.slice(0, 7)) { el.innerHTML = '<div style="font-size:12px;color:var(--text-3);padding:6px 0">该月在正式上课日之前，无需记录</div>'; return; }
   el.innerHTML = '<div style="font-size:11px;color:var(--text-3)">加载中…</div>';
   try {
     const st = studentMonthStats(S.stu, await smsLoad(ym));
