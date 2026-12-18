@@ -90,7 +90,7 @@ function docvStudentListHtml(rows) {
   return docvGroups(rows).map(g => `<div style="margin-top:10px">
     <div style="font-size:11px;font-weight:600;margin-bottom:4px">${docvEsc(docvPurpose(g.list[0]))}</div>
     ${g.list.map(r => {
-      const done = !!r.review_file_url;
+      const done = !!(r.review_file_url || r.reviewed_at);
       return `<div style="border:1px solid var(--border-light,#ede9e2);border-radius:3px;padding:6px 9px;margin-bottom:4px;font-size:11px;background:var(--surface,#fff)">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <span style="font-weight:600">第 ${r.version_no} 版</span>
@@ -99,7 +99,7 @@ function docvStudentListHtml(rows) {
           <span style="margin-left:auto;padding:1px 8px;border-radius:10px;font-size:10px;background:${done ? '#e4f0e8' : '#fdf6e3'};color:${done ? '#2a7a4a' : '#b8860b'}">${done ? '已批复' : '待批复'}</span>
         </div>
         ${r.student_note ? `<div style="color:var(--text-muted,#999);margin-top:3px">说明：${docvEsc(r.student_note)}</div>` : ''}
-        ${done ? `<div style="margin-top:4px;background:#e4f0e8;border-radius:3px;padding:5px 8px;color:#1f5a36">老师批复：<a href="${docvEsc(r.review_file_url)}" target="_blank" style="color:#1f5a36;font-weight:600">${docvEsc(r.review_file_name || '批复文件')} ⬇</a>${r.review_note ? ` · ${docvEsc(r.review_note)}` : ''} · ${docvStamp(r)}</div>` : ''}
+        ${done ? `<div style="margin-top:4px;background:#e4f0e8;border-radius:3px;padding:5px 8px;color:#1f5a36">老师批复：${r.review_file_url ? `<a href="${docvEsc(r.review_file_url)}" target="_blank" style="color:#1f5a36;font-weight:600">${docvEsc(r.review_file_name || '批复文件')} ⬇</a>` : '已批复'}${r.review_note ? ` · ${docvEsc(r.review_note)}` : ''} · ${docvStamp(r)}</div>` : ''}
       </div>`;
     }).join('')}
   </div>`).join('');
@@ -111,7 +111,7 @@ function docvStaffHtml(rows, opts) {
   opts = opts || {};
   if (!rows || !rows.length) return `<div style="font-size:11px;color:var(--text-3,#999);margin-bottom:10px">学生尚未上传${docvTypeName(opts.docType)}文件</div>`;
   const line = r => {
-    const done = !!r.review_file_url;
+    const done = !!(r.review_file_url || r.reviewed_at);
     const focus = String(opts.focusId) === String(r.id);
     return `<div id="docv_row_${r.id}" style="border:1px solid ${focus ? 'var(--accent,#b8953a)' : 'var(--border-light,#ede9e2)'};background:${focus ? '#fbf6e6' : 'var(--surface,#fff)'};border-radius:3px;padding:6px 9px;margin-bottom:4px;font-size:11px">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -122,7 +122,7 @@ function docvStaffHtml(rows, opts) {
         <button onclick="docvReviewOpen(${r.id})" style="margin-left:auto;font-size:11px;padding:3px 12px;border:1px solid var(--accent,#b8953a);border-radius:3px;background:none;color:var(--accent,#b8953a);cursor:pointer;font-family:inherit">${done ? '重新上传批复' : '上传批复'}</button>
       </div>
       ${r.student_note ? `<div style="color:var(--text-3,#999);margin-top:3px">学生说明：${docvEsc(r.student_note)}</div>` : ''}
-      ${done ? `<div style="margin-top:3px;color:#1f5a36">批复：<a href="${docvEsc(r.review_file_url)}" target="_blank" style="color:#1f5a36">${docvEsc(r.review_file_name || '批复文件')} ⬇</a>${r.review_note ? ` · ${docvEsc(r.review_note)}` : ''} · ${docvStamp(r)}</div>` : ''}
+      ${done ? `<div style="margin-top:3px;color:#1f5a36">批复：${r.review_file_url ? `<a href="${docvEsc(r.review_file_url)}" target="_blank" style="color:#1f5a36">${docvEsc(r.review_file_name || '批复文件')} ⬇</a>` : '已批复（未写批复内容）'}${r.review_note ? ` · ${docvEsc(r.review_note)}` : ''} · ${docvStamp(r)}</div>` : ''}
     </div>`;
   };
   return `<div style="margin-bottom:10px">${docvGroups(rows).map(g => {

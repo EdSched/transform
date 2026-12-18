@@ -66,7 +66,7 @@ function sbmCollect(stuMap) {
   (SBM.vers || []).forEach(v => {
     const stu = stuMap.get(v.student_id); if (!stu) return;
     const itv = v.doc_type === 'interview';
-    out.push({ key: 'v_' + v.id, kind: 'plan', ver: v, stu, type: itv ? 'interview' : 'plan', track: typeof matTrackOf === 'function' ? matTrackOf(stu) : 'grad', school: '', time: v.submitted_at, st: v.review_file_url ? 'done' : 'pending', label: (itv ? '面试稿 · ' : '计划书 · ') + docvTitle(v) });
+    out.push({ key: 'v_' + v.id, kind: 'plan', ver: v, stu, type: itv ? 'interview' : 'plan', track: typeof matTrackOf === 'function' ? matTrackOf(stu) : 'grad', school: '', time: v.submitted_at, st: (v.review_file_url || v.reviewed_at) ? 'done' : 'pending', label: (itv ? '面试稿 · ' : '计划书 · ') + docvTitle(v) });
   });
   (SBM.drafts || []).forEach(d => {
     if (withVer.has(d.student_id)) return;   // 已有版本记录的学生，以版本为准
@@ -124,6 +124,7 @@ async function sbmRender(box, cfg) {
       ${x.school ? `<span style="font-size:11px;color:var(--text-2,#5a5650)">${sbmEsc(x.school)}</span>` : ''}
       <span style="font-size:10px;color:var(--text-3,#999)">${sbmEsc(sbmFmt(x.time))}</span>
       <span style="font-size:10px;padding:1px 8px;border-radius:10px;background:${st[2]};color:${st[1]}">${st[0]}</span>
+      ${x.st === 'pending' && x.ver ? `<button onclick="sbmMarkDone('${sbmEsc(x.key)}')" style="font-size:10px;border:1px solid var(--border);border-radius:3px;padding:1px 7px;cursor:pointer;background:var(--surface);color:var(--text-2);font-family:inherit">已批复</button>` : ''}
       <button onclick="sbmOpen('${sbmEsc(x.key)}')" style="margin-left:auto;font-size:11px;border:1px solid var(--accent,#b8953a);color:var(--accent,#b8953a);background:none;border-radius:3px;padding:3px 12px;cursor:pointer;font-family:inherit">打开</button>
     </div>`;
   }).join('');
@@ -159,6 +160,25 @@ function sbmChanged() {
   if (!document.getElementById('sbm_root')) { SBM.drafts = null; SBM.vers = null; SBM.pend = null; SBM.rev = []; SBM.revOffset = 0; SBM.revDone = false; return; }
   SBM.drafts = null; SBM.vers = null; SBM.pend = null; SBM.rev = []; SBM.revOffset = 0; SBM.revDone = false;
   sbmRender();
+}
+
+function sbmToast(msg) {
+  const d = document.createElement('div');
+  d.textContent = msg;
+  d.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#333;color:#fff;font-size:12px;padding:8px 16px;border-radius:4px;z-index:100000';
+  document.body.appendChild(d); setTimeout(() => d.remove(), 3000);
+}
+// 不写批复内容，直接把这一版标为已批复（只写 reviewed_by / reviewed_at；状态由 reviewed_at 推导）
+async function sbmMarkDone(key) {
+  const x = SBM.rows[key]; if (!x || !x.ver) return;
+  if (!confirm(`将《${x.label}》标记为已批复？不会写入批复内容。`)) return;
+  const patch = { reviewed_by: typeof riyuReviewerName === 'function' ? riyuReviewerName() : '管理员', reviewed_at: new Date().toISOString() };
+  try {
+    await sb(`/rest/v1/student_doc_versions?id=eq.${x.ver.id}`, 'PATCH', patch);
+  } catch (e) { sbmToast('标记失败：' + (e.message || e)); return; }
+  Object.assign(x.ver, patch);
+  if (typeof DOCV !== 'undefined' && DOCV.rows[x.ver.id]) Object.assign(DOCV.rows[x.ver.id], patch);
+  sbmRender();   // 本地更新后重绘：该行消失，待批复数量同步减 1
 }
 
 function sbmOpen(key) {

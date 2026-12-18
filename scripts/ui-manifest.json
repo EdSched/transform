@@ -606,6 +606,20 @@
           ]
         }
       ]
+    },
+    {
+      "name": "学生提交：待批复行的「已批复」按钮（不写批复内容直接标记）",
+      "checks": [
+        {
+          "file": "shared/submissions.js",
+          "define": [
+            "sbmMarkDone"
+          ],
+          "text": [
+            "将《"
+          ]
+        }
+      ]
     }
   ]
 }
