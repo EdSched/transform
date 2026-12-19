@@ -76,7 +76,7 @@
 /* 分步骤制作 */
 .ttw-tpl{ margin:0 0 10px; border:1px dashed var(--border); border-radius:6px; padding:6px 10px; background:#fcfbf8; }
 .ttw-tpl>summary{ cursor:pointer; font-size:13px; color:var(--ts); }
-.ttw-step{ border:1px solid var(--border); border-radius:6px; margin:0 0 8px; background:#fff; }
+.ttw-step{ width:100%; box-sizing:border-box; border:1px solid var(--border); border-radius:6px; margin:0 0 8px; background:#fff; }
 button.ttw-head{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:100%; box-sizing:border-box; text-align:left; background:transparent; color:var(--tp); border:0; border-radius:6px; padding:10px 12px; cursor:pointer; font-size:14px; font-weight:600; }
 button.ttw-head:hover{ background:#faf8f4; color:var(--tp); }
 .ttw-num{ color:#b8953a; font-size:16px; }
@@ -108,14 +108,6 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
 <div class="wrap">
   <div class="card filters">
     <div class="row">
-    <details class="ttw-tpl" id="ttwTplBox">
-      <summary>📂 套用已有模板（没有就忽略）</summary>
-      <div class="row" style="margin-top:8px">
-      <div class="field"><label>模板</label><select id="tpl"><option value="">（不使用）</option></select></div>
-      <div class="field"><label>&nbsp;</label><button class="ghost sm" id="tplDel">删除所选模板</button></div>
-      </div>
-    <div id="shareBar" class="hidden" style="margin:6px 0 0;font-size:13px"></div>
-    </details>
 
     <section class="ttw-step" id="ttwS_range" data-ttw="range">
       <button type="button" class="ttw-head" data-ttw-head="range" aria-expanded="false"><span class="ttw-num"></span><span class="ttw-name">选范围</span><span class="ttw-badge"></span><span class="ttw-arrow" aria-hidden="true">▾</span></button>
@@ -244,6 +236,14 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
         <div class="field"><label>&nbsp;</label><button class="ghost" type="button" id="ttwSaveLater">暂不保存</button></div>
       </div>
     </div>
+    <details class="ttw-tpl" style="margin:12px 0 0" id="ttwTplBox">
+      <summary>📂 套用已有模板（没有就忽略）</summary>
+      <div class="row" style="margin-top:8px">
+      <div class="field"><label>模板</label><select id="tpl"><option value="">（不使用）</option></select></div>
+      <div class="field"><label>&nbsp;</label><button class="ghost sm" id="tplDel">删除所选模板</button></div>
+      </div>
+    <div id="shareBar" class="hidden" style="margin:6px 0 0;font-size:13px"></div>
+    </details>
   </div>
   <div id="cal">
     <div id="printHead"></div>
