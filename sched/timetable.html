@@ -1100,7 +1100,12 @@ function ttwOpen(k,open){
   const sum=s.querySelector('.ttw-sum'); if(sum) sum.style.display=open?'none':'';
 }
 function ttwOpenOnly(k){ TTW_KEYS.forEach(x=>ttwOpen(x,x===k)); }
-function ttwGo(k){ ttwOpen(k,true); const s=ttwStep(k); if(s) s.scrollIntoView({behavior:'smooth',block:'start'}); }
+function ttwGo(k){
+  ttwOpen(k,true); const s=ttwStep(k); if(!s) return;
+  /* 收起上一步后，下一步的标题栏通常已经就在眼前，这时不滚动；只有它跑到屏幕外或太靠下才一次性（不做平滑动画，避免和版面变化互相拉扯）调整 */
+  const top=s.getBoundingClientRect().top;
+  if(top<8 || top>window.innerHeight*0.5) window.scrollTo({top:Math.max(0,window.scrollY+top-12),behavior:'auto'});
+}
 function ttwNext(k,skip){
   if(skip || (k!=='range'&&k!=='courses'&&!ttwMod(k))) TTW_SKIP[k]=true;
   ttwOpen(k,false);
