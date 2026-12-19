@@ -73,6 +73,31 @@
 #cal .mcell .md.sat{ color:var(--sat); } #cal .mcell .md.sun{ color:var(--sun); }
 #cal .ev.mini{ text-align:left; padding:2px 4px; }
 @media print{ #nav,.card.filters,#cal .vt{ display:none !important; } #cal{ border:none; } }
+/* 分步骤制作 */
+.ttw-tpl{ margin:0 0 10px; border:1px dashed var(--border); border-radius:6px; padding:6px 10px; background:#fcfbf8; }
+.ttw-tpl>summary{ cursor:pointer; font-size:13px; color:var(--ts); }
+.ttw-step{ border:1px solid var(--border); border-radius:6px; margin:0 0 8px; background:#fff; }
+button.ttw-head{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:100%; box-sizing:border-box; text-align:left; background:transparent; color:var(--tp); border:0; border-radius:6px; padding:10px 12px; cursor:pointer; font-size:14px; font-weight:600; }
+button.ttw-head:hover{ background:#faf8f4; color:var(--tp); }
+.ttw-num{ color:#b8953a; font-size:16px; }
+.ttw-badge{ font-size:11px; font-weight:500; border-radius:10px; padding:1px 8px; background:#eee; color:#777; }
+.ttw-badge.bad{ background:#fbe3e0; color:#a5281c; }
+.ttw-badge.ok{ background:#e2f2e6; color:#1f6b3a; }
+.ttw-badge:empty{ display:none; }
+.ttw-arrow{ margin-left:auto; color:var(--tm); transition:transform .15s; }
+.ttw-step.open .ttw-arrow{ transform:rotate(180deg); }
+.ttw-sum{ padding:0 12px 10px; font-size:12px; color:var(--ts); word-break:break-all; }
+.ttw-sum:empty{ display:none; padding:0; }
+.ttw-body{ padding:10px 12px 12px; border-top:1px solid var(--border-light); }
+.ttw-tip{ margin:0 0 10px; font-size:12px; color:var(--ts); line-height:1.6; }
+.ttw-foot{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px; }
+.ttw-foot:empty{ display:none; }
+.ttw-foot button:disabled{ opacity:.45; cursor:not-allowed; }
+.ttw-need{ font-size:12px; }
+button.ttw-link{ background:none; border:0; padding:0; color:var(--sat); text-decoration:underline; cursor:pointer; font-size:inherit; }
+button.ttw-link:hover{ background:none; color:var(--sat); }
+.ttw-save{ margin-top:12px; border:1px solid #cfe3d6; background:#f3faf5; border-radius:6px; padding:12px; }
+@media(max-width:600px){ .ttw-foot button{ flex:1 1 auto; } }
 /* 分享模式：URL 带 ?t= 时，页面一加载就隐藏后台界面（避免闪现） */
 html.shareview #nav, html.shareview .card.filters{ display:none !important; }
 html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a9590; font-size:13px; display:block; padding:24px; }
@@ -83,23 +108,88 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
 <div class="wrap">
   <div class="card filters">
     <div class="row">
+    <details class="ttw-tpl" id="ttwTplBox">
+      <summary>📂 套用已有模板（没有就忽略）</summary>
+      <div class="row" style="margin-top:8px">
       <div class="field"><label>模板</label><select id="tpl"><option value="">（不使用）</option></select></div>
-      <div class="field"><label>模板名</label><input id="tplLabel" placeholder="如 张三·理科化学"></div>
-      <div class="field"><label>分享后缀（英文，选填）</label><input id="tplSlug" placeholder="如 keiei-q4"></div>
-      <div class="field"><label>&nbsp;</label><button class="ghost" id="tplSave">保存为模板</button></div>
       <div class="field"><label>&nbsp;</label><button class="ghost sm" id="tplDel">删除所选模板</button></div>
-    </div>
+      </div>
     <div id="shareBar" class="hidden" style="margin:6px 0 0;font-size:13px"></div>
-    <div class="row" style="margin-top:8px">
+    </details>
+
+    <section class="ttw-step" id="ttwS_range" data-ttw="range">
+      <button type="button" class="ttw-head" data-ttw-head="range" aria-expanded="false"><span class="ttw-num"></span><span class="ttw-name">选范围</span><span class="ttw-badge"></span><span class="ttw-arrow" aria-hidden="true">▾</span></button>
+      <div class="ttw-sum"></div>
+      <div class="ttw-body" style="display:none">
+        <p class="ttw-tip">先选领域，再选期（可多选）、专业，最后选校区。领域、期、校区选完，下一步才会列出课程。</p>
+        <div class="row">
       <div class="field" style="flex-basis:100%"><label>领域（先选领域，再选期）</label><div id="domTags" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>
       <div class="field" style="flex-basis:100%"><label>期（可多选）</label><div id="termTags" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>
       <div class="field" style="display:none"><label>类别</label><select id="cat"></select></div>
       <div class="field"><label>专业</label><select id="major"></select></div>
       <div class="field" id="langField"><label>是否含语言课</label><select id="lang"><option value="1">含语言课</option><option value="0">不含</option></select></div>
-      <div class="field"><label>校区（可选）</label><select id="campus"></select></div>
-      <div class="field"><label>&nbsp;</label><button id="go">生成课表</button></div>
-      <div class="field"><label>&nbsp;</label><button class="ghost" id="print">生成PDF预览</button></div>
+      <div class="field"><label>校区（必选）</label><select id="campus"></select></div>
+        </div>
+        <div class="ttw-foot"><button type="button" data-ttw-next="range">下一步 ↓</button><span class="ttw-need muted"></span></div>
+      </div>
+    </section>
+    <section class="ttw-step" id="ttwS_courses" data-ttw="courses">
+      <button type="button" class="ttw-head" data-ttw-head="courses" aria-expanded="false"><span class="ttw-num"></span><span class="ttw-name">选专业 / 共通课程</span><span class="ttw-badge"></span><span class="ttw-arrow" aria-hidden="true">▾</span></button>
+      <div class="ttw-sum"></div>
+      <div class="ttw-body" style="display:none">
+        <p class="ttw-tip">点选课程加入课表，可多选；可用「全选当前结果」一次全选。不选则不含专业课。</p>
+        <div class="field">
+      <div class="row" style="margin:4px 0 6px">
+        <div class="field"><label style="font-size:11px">班级性质</label><select id="c_kind" style="min-width:110px"><option value="">全部性质</option></select></div>
+        <div class="field" style="flex:1;min-width:160px"><label style="font-size:11px">搜索课名</label><input id="c_q" placeholder="搜索课程名…"></div>
+        <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="c_all">全选当前结果</button></div>
+        <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="c_none">清空</button></div>
+      </div>
+      <div id="courseTags" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:3px"></div>
+        </div>
+        <div class="ttw-foot"><button type="button" data-ttw-next="courses">下一步 ↓</button><span class="ttw-need muted"></span></div>
+      </div>
+    </section>
+    <section class="ttw-step" id="ttwS_lang" data-ttw="lang">
+      <button type="button" class="ttw-head" data-ttw-head="lang" aria-expanded="false"><span class="ttw-num"></span><span class="ttw-name">选语言课</span><span class="ttw-badge"></span><span class="ttw-arrow" aria-hidden="true">▾</span></button>
+      <div class="ttw-sum"></div>
+      <div class="ttw-body" style="display:none">
+        <p class="ttw-tip">语言课和专业课分开选；不选则不含语言课。</p>
+    <div class="field" id="langWrap">
+      <label>语言课（与专业课分开，点选加入）</label>
+      <div class="row" style="margin:4px 0 6px">
+        <div class="field"><label style="font-size:11px">语种</label><select id="l_type" style="min-width:90px"><option value="">日语+英语</option><option value="日语">仅日语</option><option value="英语">仅英语</option></select></div>
+        <div class="field"><label style="font-size:11px">班级性质</label><select id="l_kind" style="min-width:110px"><option value="">全部性质</option></select></div>
+        <div class="field" style="flex:1;min-width:140px"><label style="font-size:11px">搜索课名</label><input id="l_q" placeholder="搜索课程名…"></div>
+        <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="l_all">全选当前结果</button></div>
+        <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="l_none">清空</button></div>
+      </div>
+      <div id="langTags" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:3px"></div>
     </div>
+        <div class="ttw-foot"><button type="button" data-ttw-next="lang">下一步 ↓</button><button type="button" class="ghost" data-ttw-skip="lang">跳过 ↓</button></div>
+      </div>
+    </section>
+    <section class="ttw-step" id="ttwS_extra" data-ttw="extra">
+      <button type="button" class="ttw-head" data-ttw-head="extra" aria-expanded="false"><span class="ttw-num"></span><span class="ttw-name">加其他校区课程</span><span class="ttw-badge"></span><span class="ttw-arrow" aria-hidden="true">▾</span></button>
+      <div class="ttw-sum"></div>
+      <div class="ttw-body" style="display:none">
+        <p class="ttw-tip">学生需要跨校区上课时再用，不需要就点「跳过」。</p>
+      <div class="row" style="margin-top:8px">
+        <div class="field"><label>校区</label><select id="x_campus"></select></div>
+        <div class="field"><label>类别</label><select id="x_cat"></select></div>
+        <div class="field"><label>专业</label><select id="x_major"></select></div>
+        <div class="field" style="flex:1;min-width:160px"><label>搜索课名</label><input id="x_q" placeholder="搜索课程名 / 老师（汉字 / 拼音首字母）…"></div>
+      </div>
+      <div id="x_list" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px;margin-top:8px;display:flex;flex-direction:column;gap:4px"></div>
+      <div class="muted" id="x_info" style="font-size:12px;margin-top:6px"></div>
+        <div class="ttw-foot"><button type="button" data-ttw-next="extra">下一步 ↓</button><button type="button" class="ghost" data-ttw-skip="extra">跳过 ↓</button></div>
+      </div>
+    </section>
+    <section class="ttw-step" id="ttwS_layout" data-ttw="layout">
+      <button type="button" class="ttw-head" data-ttw-head="layout" aria-expanded="false"><span class="ttw-num"></span><span class="ttw-name">版面与日期范围</span><span class="ttw-badge"></span><span class="ttw-arrow" aria-hidden="true">▾</span></button>
+      <div class="ttw-sum"></div>
+      <div class="ttw-body" style="display:none">
+        <p class="ttw-tip">想只生成某一段时间、或换封面图时再改，默认全部日期、封面 1。</p>
     <div class="row" style="margin-top:8px;align-items:flex-end">
       <div class="field"><label>限制日期范围</label><select id="ttLimit"><option value="0">不限（全部）</option><option value="1">只看某段时间</option></select></div>
       <div class="field"><label>封面显示课程小标</label><select id="ttLegend"><option value="1">显示</option><option value="0">不显示</option></select></div>
@@ -108,6 +198,14 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
       <div class="field ttRange hidden"><label>止</label><input type="date" id="ttEnd"></div>
       <div class="field ttRange hidden"><label>&nbsp;</label><span class="muted" style="font-size:12px">只生成这段时间内在上的课，跨度大时更清爽</span></div>
     </div>
+        <div class="ttw-foot"><button type="button" data-ttw-next="layout">下一步 ↓</button><button type="button" class="ghost" data-ttw-skip="layout">跳过 ↓</button></div>
+      </div>
+    </section>
+    <section class="ttw-step" id="ttwS_text" data-ttw="text">
+      <button type="button" class="ttw-head" data-ttw-head="text" aria-expanded="false"><span class="ttw-num"></span><span class="ttw-name">标题与说明文字</span><span class="ttw-badge"></span><span class="ttw-arrow" aria-hidden="true">▾</span></button>
+      <div class="ttw-sum"></div>
+      <div class="ttw-body" style="display:none">
+        <p class="ttw-tip">标题和封面说明已按所选内容自动填好，需要再改。「单回调整说明」要在选完课程之后点「自动生成」。</p>
     <div class="row" style="margin-top:8px">
       <div class="field" style="flex:1;min-width:280px"><label>课表标题（手动，留空则按模板自动生成）</label><input id="ttTitle" placeholder="如：唯新教育 2026年10月期 大学院文科 课程表" style="width:100%"></div>
     </div>
@@ -118,39 +216,34 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
     <div class="row" style="margin-top:8px">
       <div class="field" style="flex:1;min-width:280px"><label>单回调整说明（每页底部，选填；课程表格子按固定规律排，临时调整的单回在这里说明）　<button class="ghost sm" type="button" id="adjGen">自动生成</button> <span class="muted" id="adjNote" style="font-size:12px"></span></label><textarea id="pdfAdjust" rows="4" placeholder="点「自动生成」会按所选课程的单回列出改日期 / 改时间 / 新增 / 教室变动，可再手动修改" style="width:100%;font-size:12px;line-height:1.6"></textarea></div>
     </div>
-    <div class="field" style="margin-top:12px">
-      <label>专业/共通课程（点选加入，可多选；可用「全选当前结果」一次全选；不选则不含专业课）</label>
-      <div class="row" style="margin:4px 0 6px">
-        <div class="field"><label style="font-size:11px">班级性质</label><select id="c_kind" style="min-width:110px"><option value="">全部性质</option></select></div>
-        <div class="field" style="flex:1;min-width:160px"><label style="font-size:11px">搜索课名</label><input id="c_q" placeholder="搜索课程名…"></div>
-        <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="c_all">全选当前结果</button></div>
-        <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="c_none">清空</button></div>
+        <div class="ttw-foot"><button type="button" data-ttw-next="text">下一步 ↓</button><button type="button" class="ghost" data-ttw-skip="text">跳过 ↓</button></div>
       </div>
-      <div id="courseTags" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:3px"></div>
-    </div>
-    <div class="field" id="langWrap" style="margin-top:16px;border-top:2px dashed #cfe3d6;padding-top:12px">
-      <label style="color:#2f6b4f;font-weight:600">🗣️ 语言课（与专业课分开，点选加入；不选则不含语言课）</label>
-      <div class="row" style="margin:4px 0 6px">
-        <div class="field"><label style="font-size:11px">语种</label><select id="l_type" style="min-width:90px"><option value="">日语+英语</option><option value="日语">仅日语</option><option value="英语">仅英语</option></select></div>
-        <div class="field"><label style="font-size:11px">班级性质</label><select id="l_kind" style="min-width:110px"><option value="">全部性质</option></select></div>
-        <div class="field" style="flex:1;min-width:140px"><label style="font-size:11px">搜索课名</label><input id="l_q" placeholder="搜索课程名…"></div>
-        <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="l_all">全选当前结果</button></div>
-        <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="l_none">清空</button></div>
+    </section>
+    <section class="ttw-step" id="ttwS_done" data-ttw="done">
+      <button type="button" class="ttw-head" data-ttw-head="done" aria-expanded="false"><span class="ttw-num"></span><span class="ttw-name">完成</span><span class="ttw-badge"></span><span class="ttw-arrow" aria-hidden="true">▾</span></button>
+      <div class="ttw-sum"></div>
+      <div class="ttw-body" style="display:none">
+        <p class="ttw-tip">检查下方课表预览无误后，点「生成PDF预览」。</p>
+        <div class="row">
+          <button id="go">刷新课表预览</button>
+          <button class="ghost" id="print">生成PDF预览</button>
+          <button class="ghost sm" type="button" id="ttwOpenSave">保存为模板</button>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:6px">课表预览在下方</div>
+        <div class="ttw-foot"></div>
       </div>
-      <div id="langTags" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:3px"></div>
-    </div>
-    <details style="margin-top:10px">
-      <summary style="cursor:pointer;font-size:13px;color:var(--blue)">+ 添加其他校区课程（学生跨校区上课时用）</summary>
-      <div class="row" style="margin-top:8px">
-        <div class="field"><label>校区</label><select id="x_campus"></select></div>
-        <div class="field"><label>类别</label><select id="x_cat"></select></div>
-        <div class="field"><label>专业</label><select id="x_major"></select></div>
-        <div class="field" style="flex:1;min-width:160px"><label>搜索课名</label><input id="x_q" placeholder="搜索课程名 / 老师（汉字 / 拼音首字母）…"></div>
-      </div>
-      <div id="x_list" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px;margin-top:8px;display:flex;flex-direction:column;gap:4px"></div>
-      <div class="muted" id="x_info" style="font-size:12px;margin-top:6px"></div>
-    </details>
+    </section>
     <div class="tip" style="margin:10px 0 0">选定专业后，课表自动含该专业<b>专业课</b>+同类别<b>共通课</b>（+语言课）。可勾选具体课程、跨校区加课，并保存为模板复用。</div>
+    <div class="ttw-save hidden" id="tplSavePanel">
+      <div style="font-weight:600;margin-bottom:4px">✅ 课表已生成，要保存为模板吗？</div>
+      <div class="muted" style="font-size:12px;margin-bottom:8px">保存后，下次可在页面顶部「套用已有模板」里一键套用；填写分享后缀还能生成学生 / 家长可看的只读链接。</div>
+      <div class="row">
+      <div class="field"><label>模板名</label><input id="tplLabel" placeholder="如 张三·理科化学"></div>
+      <div class="field"><label>分享后缀（英文，选填）</label><input id="tplSlug" placeholder="如 keiei-q4"></div>
+      <div class="field"><label>&nbsp;</label><button class="ghost" id="tplSave">保存为模板</button></div>
+        <div class="field"><label>&nbsp;</label><button class="ghost" type="button" id="ttwSaveLater">暂不保存</button></div>
+      </div>
+    </div>
   </div>
   <div id="cal">
     <div id="printHead"></div>
@@ -278,6 +371,7 @@ function gen(){
   MULTI = new Set(EVENTS.filter(e=>e.c).map(e=>e.c.mode==='线上'?'线上':e.c.campus)).size>1;
   buildColorMap();
   render();
+  ttwRefresh();
 }
 /* 语言领域：类别=语言，专业=日语/英语（按 langType），主列表直接列语言课；「是否含语言课」和语言课小区隐藏 */
 const LANG_RE=/语言|語学|日语|日語|英语|英語/;
@@ -287,6 +381,7 @@ function applyLangDom(){
   const f=el('langField'); if(f) f.style.display=on?'none':'';
   if(on){ LANG_IDS.clear(); const w=el('langWrap'); if(w) w.style.display='none'; }
   else if(el('langWrap')) refreshLangTags();
+  ttwRefresh();
 }
 function fillMajors(){
   const cat=el('cat').value;
@@ -397,7 +492,8 @@ function refreshCourseTags(){
   const box=el('courseTags');
   if(!SEL_TERMS.size || !el('campus').value){
     SELECTED_IDS.clear();
-    box.innerHTML='<span class="muted">请先选择「期」和「校区」，再勾选课程</span>';
+    box.innerHTML=ttwNeedHtml('课程');
+    ttwRefresh();
     return;
   }
   let cand=baseCourses().filter(c=>isLangDom() || c.category!=='语言');
@@ -416,14 +512,15 @@ function refreshCourseTags(){
   box.querySelectorAll('.xrow').forEach(r=>r.onclick=()=>{ const id=r.dataset.id;
     if(SELECTED_IDS.has(id)) SELECTED_IDS.delete(id); else SELECTED_IDS.add(id); refreshCourseTags(); gen(); });
   refreshLangTags();
+  ttwRefresh();
 }
 /* 语言课：列表式，语种+班级性质下拉+搜索，可全选当前结果 */
 function refreshLangTags(){
   const wrap=el('langWrap'), box=el('langTags');
   const withLang=el('lang').value==='1' && !isLangDom();
   wrap.style.display = withLang ? '' : 'none';
-  if(!withLang){ LANG_IDS.clear(); return; }
-  if(!SEL_TERMS.size || !el('campus').value){ box.innerHTML='<span class="muted">请先选「期」和「校区」</span>'; return; }
+  if(!withLang){ LANG_IDS.clear(); ttwRefresh(); return; }
+  if(!SEL_TERMS.size || !el('campus').value){ box.innerHTML=ttwNeedHtml('语言课'); ttwRefresh(); return; }
   const campus=el('campus').value;
   let cand=COURSES.filter(c=>/语言|語学|日语|日語|英语|英語/.test((c.category||'')+(c.name||'')) && SEL_TERMS.has(c.term) && ttCampusOk(c,campus));
   const seen=new Set(); cand=cand.filter(c=>{ const s=String(c.id); if(seen.has(s))return false; seen.add(s); return true; });
@@ -448,13 +545,14 @@ function refreshLangTags(){
   }).join('') : '<span class="muted">（无匹配语言课）</span>';
   box.querySelectorAll('.lrow').forEach(r=>r.onclick=()=>{ const id=r.dataset.id;
     if(LANG_IDS.has(id)) LANG_IDS.delete(id); else LANG_IDS.add(id); refreshLangTags(); gen(); });
+  ttwRefresh();
 }
 /* 跨校区滚动多选 */
 function refreshExtraList(){
   const box=el('x_list');
   const campus=el('x_campus').value, cat=el('x_cat').value, major=el('x_major').value, q=(el('x_q').value||'').trim();
-  if(!campus){ box.innerHTML='<span class="muted">请先选择校区（再按类别/搜索缩小范围）</span>'; el('x_info').textContent='已附加 '+EXTRA_IDS.size+' 门跨校区课程'; return; }
-  if(!SEL_TERMS.size){ box.innerHTML='<span class="muted">请先在上方选择「期」，跨校区课程会只在所选期里查找</span>'; el('x_info').textContent='已附加 '+EXTRA_IDS.size+' 门跨校区课程'; return; }
+  if(!campus){ box.innerHTML='<span class="muted">请先选择校区（再按类别/搜索缩小范围）</span>'; el('x_info').textContent='已附加 '+EXTRA_IDS.size+' 门跨校区课程'; ttwRefresh(); return; }
+  if(!SEL_TERMS.size){ box.innerHTML='<span class="muted">请先在上方选择「期」，跨校区课程会只在所选期里查找</span>'; el('x_info').textContent='已附加 '+EXTRA_IDS.size+' 门跨校区课程'; ttwRefresh(); return; }
   let list=COURSES.filter(c=>{
     if(SEL_TERMS.size && !SEL_TERMS.has(c.term)) return false;
     if(campus && c.campus!==campus) return false;
@@ -476,6 +574,7 @@ function refreshExtraList(){
     if(EXTRA_IDS.has(id)) EXTRA_IDS.delete(id); else EXTRA_IDS.add(id);
     refreshExtraList(); gen();
   });
+  ttwRefresh();
 }
 function selectedCourses(){
   let base=baseCourses(), out=[];
@@ -557,7 +656,7 @@ async function saveTpl(){
     cover_img:(el('ttCover')?el('ttCover').value:'')||null,
     show_legend:el('ttLegend')?el('ttLegend').value==='1':null,
     custom_title:(el('ttTitle')?el('ttTitle').value:'')||null };
-  try{ await sbInsert('sched_timetable_templates', rec); toast('模板已保存'); el('tplLabel').value=''; el('tplSlug').value=''; await fillTplSelect(); }
+  try{ await sbInsert('sched_timetable_templates', rec); toast('模板已保存'); el('tplLabel').value=''; el('tplSlug').value=''; await fillTplSelect(); ttwHideSave(); }
   catch(e){ toast(/duplicate|unique/i.test(e.message)?'该分享后缀已被占用，请换一个':(/adjust_text/.test(e.message)?'保存失败：模板表还没有「单回调整说明」这一列，请先执行 PR 里的 SQL':e.message), false); }
 }
 function shareUrl(slug){ return location.origin+location.pathname+'?t='+encodeURIComponent(slug); }
@@ -599,6 +698,7 @@ function applyTemplate(t){
   if(el('ttTitle')){ if(t.custom_title!=null){ el('ttTitle').value=t.custom_title; el('ttTitle').dataset.edited='1'; } else delete el('ttTitle').dataset.edited; }
   autoFillTexts();
   refreshCourseTags(); refreshExtraList(); gen();
+  TTW_SKIP={}; ttwRefresh(); ttwOpenOnly('done');
 }
 async function delTpl(){
   const id=el('tpl').value; if(!id){ toast('请先选模板', false); return; }
@@ -664,7 +764,7 @@ function evOffHtml(e, mini){
 }
 function campusTag(c){ return c.mode==='线上'?'线上':(c.campus||''); }
 async function doPrint(){
-  if(!EVENTS.length){ toast('先生成课表再打印', false); return; }
+  if(!EVENTS.length){ ttwPrintBlock(); return; }
   const customTitle = (el('ttTitle')?el('ttTitle').value:'').trim();
   const coverTitle = customTitle || ttAutoTitle();
   const subMeta = SEL_TERMS.size>1 ? ('含 '+[...SEL_TERMS].join('、')) : '唯新教育';
@@ -815,6 +915,7 @@ const coverFile = coverMap[coverVal] || 'back.jpg';
   const w=window.open('','_blank');
   if(!w){ toast('浏览器拦截了新窗口，请允许弹窗后重试', false); return; }
   w.document.write(doc); w.document.close();
+  ttwShowSave();
 }
 /* 月历分页版：每月一块，块内不断开 */
 function buildMonthPaged(){
@@ -955,6 +1056,115 @@ function buildSummary(){
   });
   h+='</div>'; return h;
 }
+/* ===== 分步骤制作：只管步骤区块的展开 / 状态 / 摘要，不改任何数据逻辑；ttwRefresh 不会触发 gen() ===== */
+const TTW_KEYS=['range','courses','lang','extra','layout','text','done'];
+const TTW_NUMS=['①','②','③','④','⑤','⑥','⑦'];
+let TTW_SKIP={};
+function ttwStep(k){ return el('ttwS_'+k); }
+function ttwShown(k){ const s=ttwStep(k); return !!s && s.style.display!=='none'; }
+function ttwNum(k){ let n=0; for(const x of TTW_KEYS){ if(ttwShown(x)) n++; if(x===k) return TTW_NUMS[n-1]||String(n); } return ''; }
+function ttwMissing(){
+  const m=[];
+  if(!(TT_DOM||el('cat').value)) m.push('领域');
+  if(!SEL_TERMS.size) m.push('期');
+  if(!el('campus').value) m.push('校区');
+  return m;
+}
+function ttwNeedHtml(what){
+  const m=ttwMissing();
+  return '<span class="muted">还差：'+(m.length?m.join(' / '):'领域 / 期 / 校区')+'。请先在第 '+ttwNum('range')+' 步选完，下面才会列出'+what+'。</span> <button type="button" class="ttw-link" data-ttw-go="range">回到第 '+ttwNum('range')+' 步</button>';
+}
+function ttwCoursesOk(){ return SELECTED_IDS.size>0 || LANG_IDS.size>0 || EXTRA_IDS.size>0; }
+function ttwMod(k){
+  const v=id=>el(id)?el(id).value:'';
+  if(k==='lang') return LANG_IDS.size>0;
+  if(k==='extra') return EXTRA_IDS.size>0;
+  if(k==='layout') return v('ttLimit')==='1' || (el('ttLegend')&&v('ttLegend')!=='1') || (el('ttCover')&&v('ttCover')!=='1');
+  if(k==='text') return !!(el('ttTitle').dataset.edited || el('pdfCover').dataset.edited || v('pdfHeader').trim() || v('pdfAdjust').trim());
+  return false;
+}
+function ttwSummary(k){
+  if(k==='range'){ const p=[TT_DOM||el('cat').value, [...SEL_TERMS].join('、'), el('major').value, el('campus').value].filter(Boolean); return p.length?p.join(' · '):'尚未选择'; }
+  if(k==='courses') return SELECTED_IDS.size?'已选 '+SELECTED_IDS.size+' 门':'未选专业课';
+  if(k==='lang') return LANG_IDS.size?'已选 '+LANG_IDS.size+' 门':'未选语言课';
+  if(k==='extra') return EXTRA_IDS.size?'已加 '+EXTRA_IDS.size+' 门跨校区课程':'未加其他校区课程';
+  if(k==='layout'){ const lim=el('ttLimit').value==='1'; return (lim?'日期 '+(el('ttStart').value||'…')+' ~ '+(el('ttEnd').value||'…'):'全部日期')+' · 封面 '+(el('ttCover').value||'1'); }
+  if(k==='text') return '标题：'+((el('ttTitle').value||'').trim()||ttAutoTitle()||'（空）');
+  return '';
+}
+function ttwOpen(k,open){
+  const s=ttwStep(k); if(!s) return;
+  s.classList.toggle('open',!!open);
+  s.querySelector('.ttw-body').style.display=open?'':'none';
+  s.querySelector('.ttw-head').setAttribute('aria-expanded',open?'true':'false');
+  const sum=s.querySelector('.ttw-sum'); if(sum) sum.style.display=open?'none':'';
+}
+function ttwOpenOnly(k){ TTW_KEYS.forEach(x=>ttwOpen(x,x===k)); }
+function ttwGo(k){ ttwOpen(k,true); const s=ttwStep(k); if(s) s.scrollIntoView({behavior:'smooth',block:'start'}); }
+function ttwNext(k,skip){
+  if(skip || (k!=='range'&&k!=='courses'&&!ttwMod(k))) TTW_SKIP[k]=true;
+  ttwOpen(k,false);
+  const i=TTW_KEYS.indexOf(k); let nk='';
+  for(let j=i+1;j<TTW_KEYS.length;j++) if(ttwShown(TTW_KEYS[j])){ nk=TTW_KEYS[j]; break; }
+  ttwRefresh();
+  if(nk) ttwGo(nk);
+}
+function ttwRefresh(){
+  if(!ttwStep('range') || !el('cat')) return;
+  const lw=el('langWrap'), ls=ttwStep('lang');
+  if(ls && lw) ls.style.display = lw.style.display==='none' ? 'none' : '';
+  const miss=ttwMissing(), rangeOk=!miss.length, coursesOk=ttwCoursesOk();
+  TTW_KEYS.forEach(k=>{
+    const s=ttwStep(k); if(!s) return;
+    s.querySelector('.ttw-num').textContent=ttwNum(k);
+    const b=s.querySelector('.ttw-badge'), sum=s.querySelector('.ttw-sum');
+    let label='', cls='';
+    if(k==='range'||k==='courses'){
+      const ok=k==='range'?rangeOk:(rangeOk&&coursesOk);
+      label=ok?'✓ 已完成':'必填·未完成'; cls=ok?'ok':'bad';
+      const nb=s.querySelector('[data-ttw-next]'), nd=s.querySelector('.ttw-need');
+      if(nb) nb.disabled=!ok;
+      if(nd) nd.textContent=ok?'':('还差：'+(k==='range'?miss.join('、'):(rangeOk?'至少选 1 门课（专业课、语言课或跨校区课均可）':'先完成第 '+ttwNum('range')+' 步')));
+    }else if(k!=='done'){
+      if(ttwMod(k)){ label='✓ 已完成'; cls='ok'; }
+      else if(TTW_SKIP[k]||k==='extra') label='已跳过';
+      else label='可选';
+    }
+    b.textContent=label; b.className='ttw-badge'+(cls?' '+cls:'');
+    if(sum) sum.textContent=k==='done'?'':ttwSummary(k);
+    if(k==='done') ; else if(sum) sum.style.display=s.classList.contains('open')?'none':'';
+  });
+}
+function ttwPrintBlock(){
+  const miss=ttwMissing();
+  if(miss.length){ toast('第 ① 步还没完成，还差：'+miss.join('、'), false); ttwGo('range'); }
+  else if(!ttwCoursesOk()){ toast('第 ② 步还没完成：请至少选 1 门课', false); ttwGo('courses'); }
+  else toast('所选课程在这段时间内没有课，请检查第 ② 步或第 '+ttwNum('layout')+' 步的日期范围', false);
+}
+function ttwShowSave(){
+  const p=el('tplSavePanel'); if(!p) return;
+  const lb=el('tplLabel');
+  if(!lb.value.trim() && el('tpl').value){ const t=TEMPLATES.find(x=>String(x.id)===String(el('tpl').value)); if(t){ lb.value=t.label; el('tplSlug').value=t.slug||''; } }
+  p.classList.remove('hidden');
+  p.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function ttwHideSave(){ const p=el('tplSavePanel'); if(p) p.classList.add('hidden'); }
+function ttwInit(){
+  const card=document.querySelector('.card.filters'); if(!card) return;
+  card.addEventListener('click',e=>{
+    const h=e.target.closest('[data-ttw-head]');
+    if(h){ const k=h.dataset.ttwHead, s=ttwStep(k); ttwOpen(k,!s.classList.contains('open')); ttwRefresh(); return; }
+    const n=e.target.closest('[data-ttw-next]'); if(n){ if(!n.disabled) ttwNext(n.dataset.ttwNext,false); return; }
+    const sk=e.target.closest('[data-ttw-skip]'); if(sk){ ttwNext(sk.dataset.ttwSkip,true); return; }
+    const g=e.target.closest('[data-ttw-go]'); if(g){ ttwGo(g.dataset.ttwGo); return; }
+  });
+  card.addEventListener('change',ttwRefresh);
+  card.addEventListener('input',ttwRefresh);
+  el('ttwOpenSave').onclick=ttwShowSave;
+  el('ttwSaveLater').onclick=ttwHideSave;
+  ttwOpenOnly('range'); ttwRefresh();
+}
+ttwInit();
 boot();
 </script>
 </body></html>
