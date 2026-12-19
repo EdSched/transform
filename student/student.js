@@ -28,7 +28,7 @@ const STORAGE_DAYS = 30;
 const INFO_LANG_IDS = ['en_have_type','en_have_score','en_upcoming_type','en_upcoming_status','en_upcoming_date',
   'ja_have_type','ja_have_jlpt_level','ja_have_jlpt_score','ja_have_eju_japanese','ja_have_eju_writing','ja_have_other_text',
   'ja_upcoming_type','ja_upcoming_jlpt_level','ja_upcoming_other_text','ja_upcoming_status','ja_upcoming_date'];
-let infoGateOn = false, infoStoredExpiryStr = '';
+let infoGateOn = false, infoStoredExpiryStr = '', infoDbDateStr = '';   // infoDbDateStr：资料来自库时，上次更新日期
 
 // 必填项清单：card=所在卡片；ok=已填
 function getInfoItems() {
@@ -56,14 +56,16 @@ function refreshInfoGate() {
     if (badge) badge.textContent = (infoGateOn && n) ? `还有 ${n} 项未填` : '';
   });
   const banner = document.getElementById('infoBanner');
-  if (banner && infoStoredExpiryStr) {
+  if (banner && (infoStoredExpiryStr || infoDbDateStr)) {
     const miss = items.filter(it => !it.ok);
     banner.style.display = 'block';
     banner.innerHTML = miss.length
       ? `请先补全以下信息再预约：${miss.map(it => it.label).join('、')}`
+      : (infoDbDateStr ? `📋 已填入你保存的资料（上次更新：${infoDbDateStr}）。如有进度更新请修改后再保存或提交。
+      <button onclick="expandCards()" style="margin-left:6px;font-size:10px;color:var(--accent);background:none;border:1px solid var(--accent);border-radius:2px;padding:1px 6px;cursor:pointer;font-family:inherit">展开修改</button>`
       : `📋 已自动填入上次保留的信息（保留至 ${infoStoredExpiryStr}）。如有进度更新请修改后再提交。
       <button onclick="expandCards()" style="margin-left:6px;font-size:10px;color:var(--accent);background:none;border:1px solid var(--accent);border-radius:2px;padding:1px 6px;cursor:pointer;font-family:inherit">展开修改</button>
-      <button onclick="clearStoredInfo()" style="margin-left:6px;font-size:10px;color:var(--text-muted);background:none;border:1px solid var(--border);border-radius:2px;padding:1px 6px;cursor:pointer;font-family:inherit">清除</button>`;
+      <button onclick="clearStoredInfo()" style="margin-left:6px;font-size:10px;color:var(--text-muted);background:none;border:1px solid var(--border);border-radius:2px;padding:1px 6px;cursor:pointer;font-family:inherit">清除</button>`);
   }
   return items;
 }
@@ -74,7 +76,7 @@ function bindInfoGate() {
   });
 }
 
-function saveStudentInfo() {
+function studentInfoFromForm() {
   const info = {
     ts: Date.now(),
     name: document.getElementById('name')?.value || '',
@@ -89,7 +91,10 @@ function saveStudentInfo() {
     lang: {},
   };
   INFO_LANG_IDS.forEach(id => { info.lang[id] = document.getElementById(id)?.value || ''; });
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(info));
+  return info;
+}
+function saveStudentInfo() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(studentInfoFromForm()));
 }
 
 function loadStudentInfo() {
@@ -129,8 +134,16 @@ function applyStoredInfo(info) {
   onJaHaveTypeChange();
   onJaUpcomingTypeChange();
   updateTypeOptions();
-  const expiry = new Date(info.ts + STORAGE_DAYS * 24 * 60 * 60 * 1000);
-  infoStoredExpiryStr = `${expiry.getMonth() + 1}月${expiry.getDate()}日`;
+  if (info.fromDb) {
+    // 来自库的资料：不受 30 天限制，提示「上次更新」日期
+    const up = new Date(info.ts);
+    infoDbDateStr = `${up.getMonth() + 1}月${up.getDate()}日`;
+    infoStoredExpiryStr = '';
+  } else {
+    const expiry = new Date(info.ts + STORAGE_DAYS * 24 * 60 * 60 * 1000);
+    infoStoredExpiryStr = `${expiry.getMonth() + 1}月${expiry.getDate()}日`;
+    infoDbDateStr = '';
+  }
   infoGateOn = true;
   const items = refreshInfoGate();
   // 必填项全部有值才自动收起；缺项的卡片保持展开
@@ -246,6 +259,7 @@ function bkPlanNewRender() {
 let bkMode = 'login';
 let bkStudent = null;   // member 模式下的学生档案 { id, name, major, ... }
 let bkIsEmbed = false;
+let bkProfile = null;   // member 模式：库里保存的资料（student_booking_profile）
 
 function bkEsc(v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
 function bkStudyUrl() { return `../student/study.html?${major ? `major=${encodeURIComponent(major)}&` : ''}tab=reserve`; }
@@ -375,6 +389,16 @@ async function loadBookingPage() {
     if (teacherNames.length) {
       teacherDisplayNames = await teacherNameMap(teacherNames);
     }
+    // 已登录学生：先读库里保存的资料（读失败不影响预约，退回本机缓存）
+    bkProfile = null;
+    if (bkMode === 'member' && bkStudent) {
+      try {
+        const rows = await sb(`/rest/v1/student_booking_profile?student_id=eq.${encodeURIComponent(bkStudent.id)}&select=info,updated_at`, 'GET', null, { cache: 'no-store' });
+        if (rows && rows[0] && rows[0].info && Object.keys(rows[0].info).length) {
+          bkProfile = Object.assign({}, rows[0].info, { ts: new Date(rows[0].updated_at).getTime() || Date.now(), fromDb: true });
+        }
+      } catch (e) { /* 表还没建 / 网络问题：用本机缓存 */ }
+    }
     buildForm();
     // 已登录学生：姓名以本人档案为准并锁定（buildForm 内已执行 applyStoredInfo，这里覆盖）
     if (bkMode === 'member' && bkStudent) {
@@ -409,6 +433,7 @@ function buildForm() {
       ? '请等待老师确认。面谈时请向老师领取查询码，以后用姓名＋查询码登录，就能查看预约状态和学习记录。'
       : '请等待老师确认，可在「面谈记录」标签查看。'}</div>
   </div>
+  ${bkMode === 'member' ? '<div id="myBookingsBox"></div>' : ''}
   ${bkMode === 'new' ? `<div style="background:var(--surface);border:1px solid var(--accent);border-radius:4px;padding:12px 14px;margin-bottom:12px">
     <div style="font-size:13px;font-weight:600;color:var(--accent);margin-bottom:4px">新同学预约</div>
     <div style="font-size:11px;color:var(--text-secondary);line-height:1.7">请填写中文真实姓名。面谈时向老师领取查询码，以后就能登录查看学习记录。</div>
@@ -550,6 +575,11 @@ function buildForm() {
     </div>
     </div><!-- /progressCardBody -->
   </div>
+  ${bkMode === 'member' ? `<div style="margin:-4px 0 14px;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px">
+    <button type="button" id="saveProfileBtn" onclick="bkSaveProfileOnly()" style="font-size:12px;color:var(--accent);background:none;border:1px solid var(--accent);border-radius:3px;padding:6px 14px;cursor:pointer;font-family:inherit">💾 仅保存资料（暂不预约）</button>
+    <span style="font-size:10px;color:var(--text-muted)">保存后预约时会自动带入，之后有变化随时来更新</span>
+    <span id="profileSavedMsg" style="font-size:11px"></span>
+  </div>` : ''}
   ${stepType ? `<div class="card">
     <div class="card-title"><span class="step-num">${stepType}</span>面谈类型 <span style="font-size:10px;color:var(--text-muted);font-weight:400">（点击可筛选时间槽）</span></div>
     <div class="type-grid" id="typeGrid">
@@ -612,7 +642,8 @@ function buildForm() {
   bkPlanPickInit();
   bindInfoGate();
   // restore saved info
-  applyStoredInfo(loadStudentInfo());
+  applyStoredInfo((bkMode === 'member' && bkProfile) ? bkProfile : loadStudentInfo());
+  if (bkMode === 'member' && bkStudent) bkRefreshMyBookings();
   // 检查出愿共享banner（DOM重建后重新执行）
   if (!bkIsEmbed) setTimeout(() => loadSchoolPlanBanner(), 200);
 }
@@ -899,6 +930,93 @@ async function bkGateLogin() {
   window.scrollTo({ top: 0 });
 }
 
+// 同步进度时间线（makeProgressEntry → student_progress_timeline）：保存资料和提交预约共用；失败不阻断
+// fields: { name, major, planStatus, applicationStatus, targetSchool }
+function bkSyncProgress(stu, fields) {
+  try {
+    if (!stu) return;
+    const { name, planStatus, applicationStatus, targetSchool } = fields;
+    const planMap = {'尚未开始':'未开始','初步构思阶段':'收集资料中','草稿撰写中':'撰写中','已完成初稿':'修改中','已定稿':'已完成'};
+    const applyMap = {'尚未确认志望校':'择校确认中','正在确认志望校':'择校确认中','已确认志望校':'联系教授中','正在准备出愿材料':'材料准备中','已出愿':'已出愿'};
+    const jaText = buildJapaneseText();
+    const enText = buildEnglishText();
+    const entry = makeProgressEntry({
+      studentId: stu.id, studentName: name,
+      major: fields.major || stu.major,
+      source: 'student', sourceName: name,
+      japanese: mapJapaneseScore(jaText),
+      english: mapEnglishScore(enText),
+      plan: planMap[planStatus] || '',
+      // 出愿进度未填时，退回「择校状况」的映射（已择校→联系教授中，择校中→择校确认中）
+      apply: applyMap[applicationStatus] || ({'已择校':'联系教授中','择校中':'择校确认中'}[targetSchool] || ''),
+      notes: [jaText?`日语：${jaText}`:'', enText?`英语：${enText}`:'', targetSchool?`目标：${targetSchool}`:''].filter(Boolean).join('　'),
+    });
+    if (entry.japanese||entry.english||entry.plan||entry.apply||entry.notes) {
+      sb('/rest/v1/student_progress_timeline','POST',entry).catch(()=>{});
+    }
+  } catch(e) { /* 进度同步失败不阻断 */ }
+}
+
+// 把当前表单里的资料写进 student_booking_profile（一人一行，覆盖）
+async function bkUpsertProfile(studentId) {
+  const { ts, name, ...info } = studentInfoFromForm();
+  return sb('/rest/v1/student_booking_profile?on_conflict=student_id', 'POST',
+    { student_id: studentId, info, updated_at: new Date().toISOString() },
+    { headers: { Prefer: 'resolution=merge-duplicates,return=representation' } });
+}
+
+// 仅保存资料（不预约、不选时间槽）：库 + 本机缓存 + 进度时间线
+let bkProfileSaving = false;
+async function bkSaveProfileOnly() {
+  if (bkProfileSaving || !bkStudent || bkMode !== 'member') return;
+  const missing = getInfoItems().filter(it => !it.ok);
+  if (missing.length) {
+    infoGateOn = true;
+    expandCards();
+    refreshInfoGate();
+    alert('请先补全以下信息：\n' + missing.map(it => '· ' + it.label).join('\n'));
+    const first = missing[0].el;
+    if (first && first.scrollIntoView) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  const btn = document.getElementById('saveProfileBtn'), msg = document.getElementById('profileSavedMsg');
+  bkProfileSaving = true;
+  if (btn) { btn.disabled = true; btn.style.opacity = '.6'; btn.textContent = '保存中…'; }
+  if (msg) msg.textContent = '';
+  try {
+    await bkUpsertProfile(bkStudent.id);
+    saveStudentInfo();
+    bkSyncProgress(bkStudent, {
+      name: bkStudent.name || '', major: bkStudent.major,
+      planStatus: getPlanStatus(), applicationStatus: document.getElementById('applicationStatus')?.value || '',
+      targetSchool: document.getElementById('targetSchool')?.value || '',
+    });
+    const d = new Date(), p2 = n => String(n).padStart(2, '0');
+    if (msg) { msg.style.color = 'var(--ok, #2a7a4a)'; msg.textContent = `✓ 已保存（${d.getMonth() + 1}月${d.getDate()}日 ${p2(d.getHours())}:${p2(d.getMinutes())}）`; }
+  } catch (e) {
+    if (msg) { msg.style.color = 'var(--danger)'; msg.textContent = '保存失败：' + (e.message || e); }
+    alert('保存失败：' + (e.message || e) + '\n请稍后再试');
+  } finally {
+    bkProfileSaving = false;
+    if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.textContent = '💾 仅保存资料（暂不预约）'; }
+  }
+}
+
+// 页面顶部「我的预约」：只列待确认 / 已确认（待进行）；没有就整块不显示（仅 member 模式）
+async function bkRefreshMyBookings() {
+  const box = document.getElementById('myBookingsBox');
+  if (!box || bkMode !== 'member' || !bkStudent) return;
+  try {
+    const list = await sbkLoad(bkStudent);
+    const g = sbkGroup(list);
+    if (!g.pending.length && !g.upcoming.length) { box.innerHTML = ''; return; }
+    const names = [...new Set([...g.pending, ...g.upcoming].map(b => b.assigned_teacher).filter(Boolean))];
+    let map = teacherDisplayNames;
+    if (names.length) { try { map = Object.assign({}, teacherDisplayNames, await teacherNameMap(names)); } catch (e) {} }
+    box.innerHTML = `<div class="card"><div class="card-title">📅 我的预约</div>${sbkListHtml(list, { withRecord: false, groups: ['pending', 'upcoming'], nameOf: n => stuName(n, map) })}</div>`;
+  } catch (e) { box.innerHTML = ''; }
+}
+
 // 防重复点击：提交过程中按钮禁用，成功后保持禁用
 let bkSubmitting = false;
 function bkSetSubmitBtn(busy, done) {
@@ -1033,30 +1151,11 @@ async function submitBookingInner() {
     await bkInsertBooking(booking);
     cachedBookings.push(booking);
 
-    // 同步进度时间线（仅已登录学生：用当前学生 id 写入；新同学没有档案，跳过）
-    try {
-      if (isMember) {
-        const stu = bkStudent;
-        const planMap = {'尚未开始':'未开始','初步构思阶段':'收集资料中','草稿撰写中':'撰写中','已完成初稿':'修改中','已定稿':'已完成'};
-        const applyMap = {'尚未确认志望校':'择校确认中','正在确认志望校':'择校确认中','已确认志望校':'联系教授中','正在准备出愿材料':'材料准备中','已出愿':'已出愿'};
-        const jaText = buildJapaneseText();
-        const enText = buildEnglishText();
-        const entry = makeProgressEntry({
-          studentId: stu.id, studentName: name,
-          major: booking.major || stu.major,
-          source: 'student', sourceName: name,
-          japanese: mapJapaneseScore(jaText),
-          english: mapEnglishScore(enText),
-          plan: planMap[planStatus] || '',
-          // 出愿进度未填时，退回「择校状况」的映射（已择校→联系教授中，择校中→择校确认中）
-          apply: applyMap[booking.application_status] || ({'已择校':'联系教授中','择校中':'择校确认中'}[booking.target_school] || ''),
-          notes: [jaText?`日语：${jaText}`:'', enText?`英语：${enText}`:'', booking.target_school?`目标：${booking.target_school}`:''].filter(Boolean).join('　'),
-        });
-        if (entry.japanese||entry.english||entry.plan||entry.apply||entry.notes) {
-          sb('/rest/v1/student_progress_timeline','POST',entry).catch(()=>{});
-        }
-      }
-    } catch(e) { /* 进度同步失败不阻断预约 */ }
+    // 同步进度时间线（仅已登录学生；失败不阻断预约）
+    if (isMember) bkSyncProgress(bkStudent, { name, major: booking.major, planStatus, applicationStatus: booking.application_status, targetSchool: booking.target_school });
+    // 同步库里的预约资料（失败不阻断预约）
+    if (isMember) bkUpsertProfile(bkStudent.id).catch(() => {});
+    bkRefreshMyBookings();
 
     // 保存信息到 localStorage
     saveStudentInfo();

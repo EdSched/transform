@@ -691,6 +691,81 @@
           ]
         }
       ]
+    },
+    {
+      "name": "学生端：仅保存资料（不预约）",
+      "checks": [
+        {
+          "file": "student/student.js",
+          "define": [
+            "bkSaveProfileOnly",
+            "bkSyncProgress",
+            "bkUpsertProfile"
+          ],
+          "call": [
+            {
+              "in": "submitBookingInner",
+              "fn": "bkSyncProgress"
+            },
+            {
+              "in": "bkSaveProfileOnly",
+              "fn": "bkSyncProgress"
+            }
+          ],
+          "id": [
+            "saveProfileBtn"
+          ],
+          "text": [
+            "仅保存资料",
+            "student_booking_profile"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "学生端：我的预约 / 面谈全列表",
+      "checks": [
+        {
+          "file": "shared/student-bookings.js",
+          "define": [
+            "sbkLoad",
+            "sbkGroup",
+            "sbkCardHtml",
+            "sbkListHtml"
+          ]
+        },
+        {
+          "file": "student/study.js",
+          "call": [
+            {
+              "in": "renderRecordsTab",
+              "fn": "sbkListHtml"
+            },
+            {
+              "in": "loadStudyData",
+              "fn": "sbkLoad"
+            }
+          ]
+        },
+        {
+          "file": "student/student.js",
+          "define": [
+            "bkRefreshMyBookings"
+          ],
+          "call": [
+            {
+              "in": "submitBookingInner",
+              "fn": "bkRefreshMyBookings"
+            }
+          ],
+          "id": [
+            "myBookingsBox"
+          ],
+          "text": [
+            "我的预约"
+          ]
+        }
+      ]
     }
   ]
 }
