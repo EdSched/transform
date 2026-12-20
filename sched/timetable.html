@@ -101,11 +101,67 @@ button.ttw-link:hover{ background:none; color:var(--sat); }
 /* 分享模式：URL 带 ?t= 时，页面一加载就隐藏后台界面（避免闪现） */
 html.shareview #nav, html.shareview .card.filters{ display:none !important; }
 html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a9590; font-size:13px; display:block; padding:24px; }
+
+/* 版面：整页固定视口高度，左（步骤）右（预览）两栏各自滚动，body 不滚；窄屏退化为单栏、只留页面级滚动 */
+html.ttl, html.ttl body{ height:100%; overflow:hidden; }
+html.ttl body{ display:flex; flex-direction:column; }
+html.ttl #nav{ flex:none; }
+html.ttl .wrap{ flex:1; min-height:0; display:flex; flex-direction:column; width:100%; max-width:none; box-sizing:border-box; padding:10px 14px; }
+#ttMain{ flex:1; min-height:0; display:grid; grid-template-columns:minmax(340px,440px) minmax(0,1fr); gap:14px; }
+#ttLeft{ min-height:0; overflow-y:auto; }
+#ttLeft .card.filters{ margin-bottom:0; }
+#ttMain #cal{ margin-top:0; min-height:0; overflow:auto; }
+#ttEntry{ max-width:760px; margin:6vh auto 0; text-align:center; }
+#ttEntry h2{ font-family:'Noto Serif SC',serif; font-size:1.3rem; margin:0 0 6px; }
+#ttEntry p{ color:var(--ts); margin:0 0 18px; }
+.tt-pick{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+button.tt-opt{ display:block; text-align:left; background:#fff; color:var(--tp); border:1px solid var(--border); border-radius:8px; padding:22px 20px; cursor:pointer; font-family:inherit; }
+button.tt-opt b{ display:block; font-size:16px; margin-bottom:6px; }
+button.tt-opt span{ font-size:12px; color:var(--ts); line-height:1.6; }
+button.tt-opt.new:hover{ background:#fbf7ec; color:var(--tp); border-color:#b8953a; }
+button.tt-opt.tpl:hover{ background:#eef4fb; color:var(--tp); border-color:#1a4a8a; }
+#ttBar{ flex:none; display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:8px 12px; margin-bottom:10px; border:1px solid var(--border); border-left:4px solid #b8953a; background:#fbf7ec; border-radius:4px; }
+#ttBar b{ font-size:14px; }
+html[data-ttmode=tpl] #ttBar{ border-left-color:#1a4a8a; background:#eef4fb; }
+html[data-ttmode=entry] #ttBar, html[data-ttmode=entry] #ttMain{ display:none; }
+html:not([data-ttmode=entry]) #ttEntry{ display:none; }
+html[data-ttmode=new] #ttTplPanel, html[data-ttmode=tpl] #ttNewPanel{ display:none; }
+html.shareview #ttBar, html.shareview #ttLeft{ display:none; }
+html.shareview #ttMain{ display:block; }
+#ttTplPanel{ border-top:3px solid #1a4a8a; }
+.tpl-step{ margin:0 0 8px; }
+.tpl-step .tpl-sh{ font-weight:600; font-size:14px; margin-bottom:6px; }
+.tpl-step .tpl-sh i{ font-style:normal; color:#1a4a8a; margin-right:6px; }
+.tpl-step.off{ opacity:.45; }
+.tpl-kv{ display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:13px; margin:6px 0 10px; }
+.tpl-kv span:nth-child(odd){ color:var(--tm); }
+@media(max-width:820px){
+  html.ttl, html.ttl body{ height:auto; overflow:visible; }
+  html.ttl .wrap{ display:block; }
+  #ttMain{ display:block; }
+  #ttLeft{ overflow:visible; margin-bottom:12px; }
+  #ttMain #cal{ overflow:visible; }
+  .tt-pick{ grid-template-columns:1fr; }
+}
+@media print{ html.ttl, html.ttl body{ height:auto; overflow:visible; } #ttLeft,#ttBar,#ttEntry{ display:none !important; } #ttMain{ display:block; } #ttMain #cal{ overflow:visible; } }
 </style>
+<script>(function(){ var d=document.documentElement; if(new URLSearchParams(location.search).get('t')){ d.setAttribute('data-ttmode','new'); } else { d.classList.add('ttl'); d.setAttribute('data-ttmode','entry'); } })();</script>
 <script>if(new URLSearchParams(location.search).get('t')) document.documentElement.classList.add('shareview');</script>
 </head><body>
 <div id="nav"></div>
 <div class="wrap">
+  <div id="ttEntry">
+    <h2>制作课程表</h2>
+    <p>请先选择制作方式</p>
+    <div class="tt-pick">
+      <button type="button" class="tt-opt new" id="ttPickNew"><b>新建课程表</b><span>从头选范围、专业和课程，生成新的课程表。</span></button>
+      <button type="button" class="tt-opt tpl" id="ttPickTpl"><b>套用模板</b><span>选一份已保存的模板，确认后直接生成。</span></button>
+    </div>
+  </div>
+  <div id="ttBar"><b id="ttModeLabel"></b><button type="button" class="ghost sm" id="ttBack">← 返回选择方式</button></div>
+  <div id="ttMain">
+  <div id="ttLeft">
+  <div id="ttNewPanel">
   <div class="card filters">
     <div class="row">
 
@@ -137,7 +193,7 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
         <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="c_all">全选当前结果</button></div>
         <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="c_none">清空</button></div>
       </div>
-      <div id="courseTags" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:3px"></div>
+      <div id="courseTags" style="border:1px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:3px"></div>
         </div>
         <div class="ttw-foot"><button type="button" data-ttw-next="courses">下一步 ↓</button><span class="ttw-need muted"></span></div>
       </div>
@@ -156,7 +212,7 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
         <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="l_all">全选当前结果</button></div>
         <div class="field"><label style="font-size:11px">&nbsp;</label><button type="button" class="ghost sm" id="l_none">清空</button></div>
       </div>
-      <div id="langTags" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:3px"></div>
+      <div id="langTags" style="border:1px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:3px"></div>
     </div>
         <div class="ttw-foot"><button type="button" data-ttw-next="lang">下一步 ↓</button><button type="button" class="ghost" data-ttw-skip="lang">跳过 ↓</button></div>
       </div>
@@ -172,7 +228,7 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
         <div class="field"><label>专业</label><select id="x_major"></select></div>
         <div class="field" style="flex:1;min-width:160px"><label>搜索课名</label><input id="x_q" placeholder="搜索课程名 / 老师（汉字 / 拼音首字母）…"></div>
       </div>
-      <div id="x_list" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px;margin-top:8px;display:flex;flex-direction:column;gap:4px"></div>
+      <div id="x_list" style="border:1px solid var(--line);border-radius:6px;padding:6px;margin-top:8px;display:flex;flex-direction:column;gap:4px"></div>
       <div class="muted" id="x_info" style="font-size:12px;margin-top:6px"></div>
         <div class="ttw-foot"><button type="button" data-ttw-next="extra">下一步 ↓</button><button type="button" class="ghost" data-ttw-skip="extra">跳过 ↓</button></div>
       </div>
@@ -228,7 +284,7 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
     <div class="tip" style="margin:10px 0 0">选定专业后，课表自动含该专业<b>专业课</b>+同类别<b>共通课</b>（+语言课）。可勾选具体课程、跨校区加课，并保存为模板复用。</div>
     <div class="ttw-save hidden" id="tplSavePanel">
       <div style="font-weight:600;margin-bottom:4px">✅ 课表已生成，要保存为模板吗？</div>
-      <div class="muted" style="font-size:12px;margin-bottom:8px">保存后，下次可在页面顶部「套用已有模板」里一键套用；填写分享后缀还能生成学生 / 家长可看的只读链接。</div>
+      <div class="muted" style="font-size:12px;margin-bottom:8px">保存后，下次可在入口选「套用模板」一键套用；填写分享后缀还能生成学生 / 家长可看的只读链接。</div>
       <div class="row">
       <div class="field"><label>模板名</label><input id="tplLabel" placeholder="如 张三·理科化学"></div>
       <div class="field"><label>分享后缀（英文，选填）</label><input id="tplSlug" placeholder="如 keiei-q4"></div>
@@ -236,19 +292,35 @@ html.shareview #calBody:empty::after{ content:'课表加载中…'; color:#9a959
         <div class="field"><label>&nbsp;</label><button class="ghost" type="button" id="ttwSaveLater">暂不保存</button></div>
       </div>
     </div>
-    <details class="ttw-tpl" style="margin:12px 0 0" id="ttwTplBox">
-      <summary>📂 套用已有模板（没有就忽略）</summary>
-      <div class="row" style="margin-top:8px">
-      <div class="field"><label>模板</label><select id="tpl"><option value="">（不使用）</option></select></div>
-      <div class="field"><label>&nbsp;</label><button class="ghost sm" id="tplDel">删除所选模板</button></div>
+  </div>
+  </div>
+  </div>
+  <div id="ttTplPanel" class="card">
+    <div class="tpl-step" id="tplS1">
+      <div class="tpl-sh"><i>步骤 1</i>选模板</div>
+      <div class="row">
+        <div class="field"><label>模板</label><select id="tpl"><option value="">（请选择）</option></select></div>
+        <div class="field"><label>&nbsp;</label><button class="ghost sm" id="tplDel">删除所选模板</button></div>
       </div>
-    <div id="shareBar" class="hidden" style="margin:6px 0 0;font-size:13px"></div>
-    </details>
+    </div>
+    <div class="tpl-step off" id="tplS2">
+      <div class="tpl-sh"><i>步骤 2</i>确认套用参数</div>
+      <div class="tpl-kv" id="tplParams"><span>请先选模板</span></div>
+      <div class="muted" style="font-size:12px">参数来自模板本身（期、领域、专业、校区、课程）。要改课程范围，请返回后用「新建课程表」。</div>
+    </div>
+    <div class="tpl-step off" id="tplS3">
+      <div class="tpl-sh"><i>步骤 3</i>预览并生成</div>
+      <div class="muted" style="font-size:12px;margin-bottom:8px">课表预览在右侧，确认无误后点「生成PDF预览」。</div>
+      <div class="row"><button class="ghost" type="button" id="tplGo">刷新课表预览</button><button type="button" id="tplPrint">生成PDF预览</button></div>
+      <div id="shareBar" class="hidden" style="margin:10px 0 0;font-size:13px"></div>
+    </div>
+  </div>
   </div>
   <div id="cal">
     <div id="printHead"></div>
     <div id="calBody"></div>
     <div id="printBlock" style="display:none"></div>
+  </div>
   </div>
 </div>
 
@@ -640,7 +712,7 @@ async function genAdjust(){
 /* 模板 */
 async function fillTplSelect(){
   TEMPLATES = await sbGet('sched_timetable_templates','select=*&order=created_at.desc');
-  const sel=el('tpl'); sel.innerHTML='<option value="">（不使用）</option>'+TEMPLATES.map(t=>`<option value="${t.id}">${esc(t.label)}</option>`).join('');
+  const sel=el('tpl'); sel.innerHTML='<option value="">（请选择）</option>'+TEMPLATES.map(t=>`<option value="${t.id}">${esc(t.label)}</option>`).join('');
 }
 async function saveTpl(){
   const label=el('tplLabel').value.trim();
@@ -703,7 +775,7 @@ function applyTemplate(t){
 async function delTpl(){
   const id=el('tpl').value; if(!id){ toast('请先选模板', false); return; }
   if(!confirm('删除该模板？')) return;
-  try{ await sbDelete('sched_timetable_templates', id); toast('已删除'); el('shareBar').classList.add('hidden'); await fillTplSelect(); }
+  try{ await sbDelete('sched_timetable_templates', id); toast('已删除'); el('shareBar').classList.add('hidden'); await fillTplSelect(); el('tpl').dispatchEvent(new Event('change')); }
   catch(e){ toast(e.message, false); }
 }
 function holidayOf(dateStr){
@@ -1098,12 +1170,19 @@ function ttwOpen(k,open){
   s.querySelector('.ttw-body').style.display=open?'':'none';
   s.querySelector('.ttw-head').setAttribute('aria-expanded',open?'true':'false');
   const sum=s.querySelector('.ttw-sum'); if(sum) sum.style.display=open?'none':'';
+  ttBarUpdate();
 }
 function ttwOpenOnly(k){ TTW_KEYS.forEach(x=>ttwOpen(x,x===k)); }
 function ttwGo(k){
   ttwOpen(k,true); const s=ttwStep(k); if(!s) return;
   /* 收起上一步后，下一步的标题栏通常已经就在眼前，这时不滚动；只有它跑到屏幕外或太靠下才一次性（不做平滑动画，避免和版面变化互相拉扯）调整 */
   const top=s.getBoundingClientRect().top;
+  const L=el('ttLeft');
+  if(L && getComputedStyle(L).overflowY!=='visible'){   // 桌面：左栏自己滚动
+    const t2=top-L.getBoundingClientRect().top;
+    if(t2<8 || t2>L.clientHeight*0.5) L.scrollTop=Math.max(0,L.scrollTop+t2-12);
+    return;
+  }
   if(top<8 || top>window.innerHeight*0.5) window.scrollTo({top:Math.max(0,window.scrollY+top-12),behavior:'auto'});
 }
 function ttwNext(k,skip){
@@ -1171,5 +1250,54 @@ function ttwInit(){
 }
 ttwInit();
 boot();
+
+/* ===== 入口分流：新建课程表 / 套用模板 ===== */
+function ttMode(){ return document.documentElement.getAttribute('data-ttmode')||'entry'; }
+function ttSetMode(m){
+  document.documentElement.setAttribute('data-ttmode',m);
+  if(m==='new'){ ttwOpenOnly('range'); ttwRefresh(); }
+  if(m==='tpl'){ tplStep(el('tpl').value?2:1); }
+  ttBarUpdate();
+}
+function ttBarUpdate(){
+  const lb=el('ttModeLabel'); if(!lb) return;
+  const m=ttMode();
+  if(m==='new'){
+    const keys=TTW_KEYS.filter(ttwShown); let i=keys.findIndex(k=>ttwStep(k).classList.contains('open'));
+    lb.textContent='新建课程表 · '+(i>=0?'步骤 '+(i+1)+'/'+keys.length:'共 '+keys.length+' 步');
+  }else if(m==='tpl') lb.textContent='套用模板 · 步骤 '+TPL_STEP+'/3';
+}
+function ttDirty(){
+  const m=ttMode();
+  if(m==='tpl') return !!el('tpl').value;
+  if(m==='new') return SELECTED_IDS.size>0||LANG_IDS.size>0||EXTRA_IDS.size>0||SEL_TERMS.size>0||!!el('major').value||!!el('campus').value;
+  return false;
+}
+function ttBack(){
+  if(ttDirty() && !confirm('当前填写的内容还没保存，返回会清空，确定返回？')) return;
+  location.reload();   // 回到入口并清空全部状态
+}
+let TPL_STEP=1;
+function tplStep(n){
+  TPL_STEP=n;
+  [1,2,3].forEach(i=>el('tplS'+i).classList.toggle('off', i>n));
+  ttBarUpdate();
+}
+function tplParamsHtml(t){
+  const ids=JSON.parse(t.course_ids||'[]').length, ex=JSON.parse(t.extra_ids||'[]').length;
+  const kv=[['期',t.term||'—'],['领域',t.category||'—'],['专业',t.major||'—'],['校区',t.campus?ttCampusLabel(t.campus):'—'],['语言课',t.with_lang?'含':'不含'],['课程',ids+' 门'+(ex?'，跨校区 '+ex+' 门':'')]];
+  return kv.map(([k,v])=>'<span>'+k+'</span><span>'+esc(String(v))+'</span>').join('');
+}
+el('ttPickNew').onclick=()=>ttSetMode('new');
+el('ttPickTpl').onclick=()=>ttSetMode('tpl');
+el('ttBack').onclick=ttBack;
+el('tpl').addEventListener('change',()=>{
+  const t=TEMPLATES.find(x=>String(x.id)===String(el('tpl').value));
+  if(!t){ el('tplParams').innerHTML='<span>请先选模板</span>'; tplStep(1); return; }
+  el('tplParams').innerHTML=tplParamsHtml(t); tplStep(3);
+});
+el('tplGo').onclick=()=>gen();
+el('tplPrint').onclick=()=>doPrint();
+ttBarUpdate();
 </script>
 </body></html>
