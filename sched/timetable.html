@@ -107,7 +107,8 @@ html.ttl, html.ttl body{ height:100%; overflow:hidden; }
 html.ttl body{ display:flex; flex-direction:column; }
 html.ttl #nav{ flex:none; }
 html.ttl .wrap{ flex:1; min-height:0; display:flex; flex-direction:column; width:100%; max-width:none; box-sizing:border-box; padding:10px 14px; }
-#ttMain{ flex:1; min-height:0; display:grid; grid-template-columns:minmax(340px,440px) minmax(0,1fr); gap:14px; }
+#ttMain{ flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,5fr) minmax(0,8fr); gap:14px; }
+#ttMain #cal{ order:-1; padding:.8rem; }   /* 预览放左边、窄一些；选课步骤放右边、更宽 */
 #ttLeft{ min-height:0; overflow-y:auto; }
 #ttLeft .card.filters{ margin-bottom:0; }
 #ttMain #cal{ margin-top:0; min-height:0; overflow:auto; }
@@ -139,6 +140,7 @@ html.shareview #ttMain{ display:block; }
   html.ttl, html.ttl body{ height:auto; overflow:visible; }
   html.ttl .wrap{ display:block; }
   #ttMain{ display:block; }
+  #ttMain #cal{ order:0; }
   #ttLeft{ overflow:visible; margin-bottom:12px; }
   #ttMain #cal{ overflow:visible; }
   .tt-pick{ grid-template-columns:1fr; }
