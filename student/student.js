@@ -383,7 +383,11 @@ async function loadBookingPage() {
     // 按本页时间槽的 slot_id 拉取预约（只用于名额统计）
     cachedBookings = await fetchBookingsBySlots(cachedSlots.map(s => s.id));
     // VIP 时间槽在学习页的「VIP预约」里预约，不在普通面谈预约里出现
-    cachedSlots = cachedSlots.filter(s => !(Array.isArray(s.type) ? s.type : [s.type]).includes('vip'));
+    // 只去掉 VIP 这一项；还有其他类型的槽照常显示，仅 VIP 的槽才整格隐藏
+    cachedSlots = cachedSlots.map(s => {
+      const ts = (Array.isArray(s.type) ? s.type : [s.type]).filter(Boolean);
+      return ts.includes('vip') ? Object.assign({}, s, { type: ts.filter(t => t !== 'vip') }) : s;
+    }).filter(s => (Array.isArray(s.type) ? s.type : [s.type]).filter(Boolean).length);
     cachedBookings = cachedBookings.filter(b => b.type !== 'vip');
     const teacherNames = [...new Set(cachedSlots.map(s => s.teacher_name).filter(Boolean))];
     if (teacherNames.length) {

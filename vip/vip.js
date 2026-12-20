@@ -143,6 +143,7 @@ async function loadVipData() {
   vipSlots = slots.filter(s => s.vip_exclusive
     ? vipStudent.is_vip_course === 'VIP'
     : vipStudent.is_vip_course === '大课+VIP');
+  if (vipRemainHours() <= 0) vipSlots = [];   // 没有剩余 VIP 课时：看不到任何 VIP 时间槽
   vipBookings = bookings.filter(b => !(b.teacher_backfill && b.admin_review !== 'approved'));   // 老师补录：教务确认前学生看不到
   const extraT = [...new Set([...vipBookings.map(b => b.assigned_teacher), ...vipSlots.map(x => x.teacher_name)].filter(n => n && !teachers.includes(n)))];
   if (extraT.length) Object.assign(vipPubMap, await teacherNameMap(extraT));
