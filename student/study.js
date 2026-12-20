@@ -172,10 +172,9 @@ function renderStudyMain() {
   }
   // VIP 学生：「⭐ VIP预约」；「📋 VIP课程安排」只在有课程规划时显示（纯 VIP 一直显示）
   if (studyShowVip(s)) {
-    // 没有 VIP 资格（没剩余课时，或没分配 VIP 老师）的学生不显示「VIP预约」；已有 VIP 预约记录的仍保留入口，免得看不到自己的预约
+    // 没有 VIP 资格（没剩余课时，或没分配 VIP 老师）的学生不显示「VIP预约」
     const _vipOk = (typeof vipRemainHours === 'function' ? vipRemainHours() > 0 : true) && (studyStudent.vip_teachers || []).length > 0;
-    const _vipHas = typeof vipBookings !== 'undefined' && vipBookings.some(b => b.status !== 'cancelled');
-    if (_vipOk || _vipHas) tabs.push({ id:'vipbook', label:'⭐ VIP预约' });
+    if (_vipOk) tabs.push({ id:'vipbook', label:'⭐ VIP预约' });
     const hasPlan = (typeof vipStudentPlan !== 'undefined') && !!vipStudentPlan;
     if (hasPlan || s.is_vip_course === 'VIP') tabs.push({ id:'vipplan', label:'📋 VIP课程安排' });
   }
