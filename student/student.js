@@ -986,6 +986,13 @@ async function bkSaveProfileOnly() {
   try {
     await bkUpsertProfile(bkStudent.id);
     saveStudentInfo();
+    // 保存成功：收起两张资料卡片，刷新「上次更新」提示，并更新内存里的已保存资料
+    collapseCard('basicCardBody', 'basicCardArrow');
+    collapseCard('progressCardBody', 'progressCardArrow');
+    { const t = new Date(); infoDbDateStr = `${t.getMonth() + 1}月${t.getDate()}日`; }
+    infoStoredExpiryStr = '';
+    { const { ts, name, ...cur } = studentInfoFromForm(); bkProfile = Object.assign({}, cur, { ts: Date.now(), fromDb: true }); }
+    refreshInfoGate();
     bkSyncProgress(bkStudent, {
       name: bkStudent.name || '', major: bkStudent.major,
       planStatus: getPlanStatus(), applicationStatus: document.getElementById('applicationStatus')?.value || '',
