@@ -59,7 +59,7 @@ async function renderResourceFrame(mc) {
   if (!homeResourceOk()) { mc.innerHTML = '<div class="empty">没有资源管理权限</div>'; return; }
   try { if (window.__teacherAuthClient) await window.__teacherAuthClient.auth.getSession(); } catch (e) {}   // 先让会话续期，免得嵌入页读到过期 token
   const card = homeResCard; homeResCard = '';
-  mc.innerHTML = `<iframe src="../sched/index.html?embed=admin&as=teacher${card ? '&tab=' + encodeURIComponent(card) : ''}" style="width:100%;height:calc(100vh - 150px);min-height:480px;border:0;display:block"></iframe>`;
+  mc.innerHTML = `<iframe src="../sched/index.html?v=20270522&embed=admin&as=teacher${card ? '&tab=' + encodeURIComponent(card) : ''}" style="width:100%;height:calc(100vh - 150px);min-height:480px;border:0;display:block"></iframe>`;
 }
 
 // ── 昵称：名字旁的小字 + 点开的小框 ──

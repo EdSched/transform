@@ -1258,7 +1258,7 @@ async function renderResourcePage(mc){
     const c=asT ? window.__teacherAuthClient : sbAuthClient();
     if(c) await c.auth.getSession();
   }catch(e){}
-  mc.innerHTML=`<iframe id="resourceFrame" src="../sched/index.html?embed=admin${asT?'&as=teacher':''}" style="width:100%;height:calc(100vh - 112px);min-height:520px;border:0;display:block"></iframe>`;
+  mc.innerHTML=`<iframe id="resourceFrame" src="../sched/index.html?v=20270522&embed=admin${asT?'&as=teacher':''}" style="width:100%;height:calc(100vh - 112px);min-height:520px;border:0;display:block"></iframe>`;
 }
 async function renderPage(){
   syncResourceNav(); syncDeptNav();

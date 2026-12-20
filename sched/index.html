@@ -362,7 +362,7 @@ function openCard(key){
     if(target==='meeting.html' && (ps.has('meeting_arrange')||ps.has('manage'))) cap='&canarrange=1';
     if(target==='meeting.html' && window.MEET_FOCUS) cap+='&focus='+encodeURIComponent(window.MEET_FOCUS);
     document.documentElement.classList.add('fixframe');
-    frame.style.display='block'; frame.src = target + (target.includes('?')?'&':'?') + 'embed=1' + cap + (EMBED_ADMIN ? '&via=admin' : '');
+    frame.style.display='block'; frame.src = target + (target.includes('?')?'&':'?') + 'v=20270522&embed=1' + cap + (EMBED_ADMIN ? '&via=admin' : '');
   }else{
     document.documentElement.classList.remove('fixframe');
     frame.style.display='none'; frame.src='about:blank';
