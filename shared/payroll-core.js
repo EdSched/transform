@@ -75,7 +75,9 @@ function parseTimeRange(dateStr, timeRange, actualHours) {
 
 // ── 面谈开始/结束时间 ──
 function bookingTimes(b) {
-  const startRaw = b.actual_time || (b.slot_date + 'T' + (b.slot_time_range || '00:00').split(/[–\-]/)[0].trim());
+  const slotRaw = b.slot_date + 'T' + (b.slot_time_range || '00:00').split(/[–\-]/)[0].trim();
+  // 实际面谈时间年份不合法（如 20206-11-29）→ 退回预约日期，不让它变成空时间、掉进「未知月份」
+  const startRaw = (b.actual_time && dateYearOk(b.actual_time)) ? b.actual_time : slotRaw;
   const d = new Date(startRaw);
   if (isNaN(d)) return { start: '', end: '', hours: 0 };
   const mins = b.actual_duration || b.duration || 30;
@@ -148,7 +150,7 @@ function buildCourseRows(sessions, teacherName, courses, opt) {
 const PAYROLL_INTERVIEW_GATE_START = '2026-10-01';   // 待填写只看这天以后的面谈，避免把很早以前的旧预约全翻出来
 // 与 shared/task-checks.js 的 _tkHasRec 同一个判断，不依赖它是否加载
 const payrollHasRecord = b => !!(b && b.daily_record && typeof b.daily_record === 'object' && Object.values(b.daily_record).some(v => v && (typeof v === 'string' ? v.trim() : Object.values(v).some(x => x))));
-const payrollInterviewDate = b => ((b.actual_time || b.slot_date || '') + '').slice(0, 10);
+const payrollInterviewDate = b => (((b.actual_time && dateYearOk(b.actual_time)) ? b.actual_time : (b.slot_date || '')) + '').slice(0, 10);
 const payrollInterviewDone = b => !!b && b.type !== 'vip' && b.status === 'completed' && payrollHasRecord(b);
 const payrollTodayJst = () => payrollJstDate(new Date().toISOString());
 // 工资月份用的日期：填写记录的日期；旧数据用面谈日期

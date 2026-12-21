@@ -1767,6 +1767,7 @@ async function saveEdit(){
   const d=document.getElementById('editActualDate').value;
   const t=document.getElementById('editActualTime').value;
   const actual_time=(d&&t)?`${d}T${t}`:(d||'');
+  if(!dateYearOk(actual_time)){alert('实际面谈日期的年份不合法（只能是 2000–2099 年的 4 位年份），请检查后再保存');return}
   const durVal=document.getElementById('editActualDuration').value;
   const patch={status:document.getElementById('editStatus').value,actual_time,actual_duration:durVal?parseInt(durVal):null,note:document.getElementById('editNote').value,location:document.getElementById('editLocation').value};
   try{await sb(`/rest/v1/bookings?id=eq.${id}`,'PATCH',patch);const b=cachedBookings.find(x=>x.id===id);if(b)Object.assign(b,patch);closeModal('editModal');renderBookingPage(document.getElementById('mainContent'))}catch(e){alert('保存失败：'+e.message)}
@@ -1857,6 +1858,7 @@ async function saveRecord(){
   const t=document.getElementById('recActualTime').value;
   // 如果没填实际时间，默认用预约日期（不附时间段，避免显示时间槽范围）
   const actual_time=(d&&t)?`${d}T${t}`:d||b.slot_date||'';
+  if(!dateYearOk(actual_time)){alert('实际面谈日期的年份不合法（只能是 2000–2099 年的 4 位年份），请检查后再保存');return}
   try{
     const patch={actual_time,daily_record,status:'completed'};
     // 第一次填好记录的日期：面谈工资按它算月份；已有就不改（之后再编辑记录不会挪月）

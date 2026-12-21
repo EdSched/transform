@@ -728,7 +728,27 @@ let payrollPubTypeSel = [];     // 已发布记录：工作内容筛选（多选
 let payrollPubSortCol = 'date'; // date | name | type | hours
 let payrollPubSortDir = 1;
 let payrollPubView = 'detail';  // detail | summary
-const payrollRecMonth = r => { const m = String(r.start_time || '').match(/(\d{4})年(\d{2})月/); return m ? m[1] + '-' + m[2] : '未知月份'; };
+// 月份：优先用开始时间；年份不合法 / 解析不了 → 预约日期（r._fbDate，来自 bookings.slot_date）→ 发布时间（created_at，东京时间）→ 都没有才是「未知月份」
+const PAYROLL_UNKNOWN_MONTH = '未知月份';
+function payrollRecMonth(r) {
+  const m = String(r.start_time || '').match(/^\s*(\d{4})年(\d{2})月/);
+  if (m && dateYearOk(m[1] + '-' + m[2] + '-01')) return m[1] + '-' + m[2];
+  const f = String(r._fbDate || '').match(/^(\d{4})-(\d{2})/);
+  if (f && dateYearOk(f[0] + '-01')) return f[0];
+  const c = typeof payrollJstDate === 'function' ? payrollJstDate(r.created_at) : '';
+  if (c && dateYearOk(c)) return c.slice(0, 7);
+  return PAYROLL_UNKNOWN_MONTH;
+}
+// 已发布的面谈记录开始时间坏了：去 bookings 取预约日期当备用
+async function payrollLoadFallbackDates(recs) {
+  const bad = recs.filter(r => !/^\s*\d{4}年\d{2}月/.test(String(r.start_time || '')) || !dateYearOk(String(r.start_time).slice(0, 4) + '-01-01'));
+  const ids = [...new Set(bad.filter(r => r.source === 'booking' && r.source_id).map(r => r.source_id))];
+  const map = {};
+  for (let i = 0; i < ids.length; i += 50) {
+    try { (await sb(`/rest/v1/bookings?id=in.(${ids.slice(i, i + 50).map(x => `"${x}"`).join(',')})&select=id,slot_date`, 'GET', null, { cache: 'no-store' }) || []).forEach(b => { map[b.id] = b.slot_date; }); } catch (e) { /* 取不到就用发布时间 */ }
+  }
+  recs.forEach(r => { r._fbDate = map[r.source_id] || ''; });
+}
 const payrollFmtTime = iso => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -743,6 +763,7 @@ async function payrollRenderPublished() {
   box.innerHTML = head + '<div style="font-size:12px;color:var(--text-3)">加载中…</div>';
   try {
     payrollPubRecords = await sbAll(`/rest/v1/work_records?status=eq.approved&order=start_time.asc${payrollDomainQs()}`);
+    await payrollLoadFallbackDates(payrollPubRecords);
     payrollRenderPublishedBody();
   } catch (e) {
     box.innerHTML = head + `<div style="font-size:12px;color:var(--danger)">加载失败：${escTM(e.message)}</div>`;
@@ -787,7 +808,7 @@ function payrollRenderPublishedBody() {
   };
   box.innerHTML = head + controls + months.map(m => `
     <div style="margin-bottom:14px">
-      <div style="font-size:12px;font-weight:600;margin-bottom:4px">${m.length === 7 ? m.slice(0, 4) + '年' + m.slice(5) + '月' : m}</div>
+      <div style="font-size:12px;font-weight:600;margin-bottom:4px">${m.length === 7 ? m.slice(0, 4) + '年' + m.slice(5) + '月' : m}${m === PAYROLL_UNKNOWN_MONTH ? ' <span style="color:var(--danger);font-weight:400">日期异常，请检查（点每条记录右侧「改日期」）</span>' : ''}</div>
       ${monthStats(m)}
       ${payrollPubView === 'summary' ? monthSummary(m) : Object.keys(g[m]).sort((a, b) => payrollPubSortCol === 'name' ? String(a).localeCompare(String(b), 'zh') * payrollPubSortDir : String(a).localeCompare(String(b), 'zh')).map(n => {
         const list = g[m][n];
@@ -807,10 +828,36 @@ function payrollRenderPublishedBody() {
               ${payrollCanApprove() && !payrollIsSelf(n) ? `<button class="btn btn-sm" style="color:var(--danger);border:1px solid var(--danger);background:none" data-k="${ek}" onclick="payrollPubRetract(this.dataset.k)">撤回</button>` : (payrollCanApprove() ? '<span style="font-size:10px;color:#9a5a00">自己的工资由管理员审批</span>' : '')}
             </span>
           </div>
-          ${open ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-light)">${payrollPubSort(list).map(r => { const rk = payrollKey(r.source || '', r.source_id || r.id), ro = !!payrollOpenRows[rk]; return `<div data-t="${escTM(r.source || '')}" data-i="${escTM(r.source_id || r.id)}" onclick="payrollPubRowClick(this)" style="padding:2px 0;color:var(--text-2);cursor:pointer">${escTM(r.start_time)} → ${escTM(payrollDT(r.end_time).t)} · ${r.duration}h · ${escTM(r.work_type)} · ${escTM(r.location)} · ${escTM(r.notes)}</div>${ro ? payrollDetailHtml(r.source || 'declare', r.source_id || r.id, r) : ''}`; }).join('')}</div>` : ''}
+          ${open ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-light)">${payrollPubSort(list).map(r => { const rk = payrollKey(r.source || '', r.source_id || r.id), ro = !!payrollOpenRows[rk]; return `<div data-t="${escTM(r.source || '')}" data-i="${escTM(r.source_id || r.id)}" onclick="payrollPubRowClick(this)" style="padding:2px 0;color:var(--text-2);cursor:pointer">${escTM(r.start_time)} → ${escTM(payrollDT(r.end_time).t)} · ${r.duration}h · ${escTM(r.work_type)} · ${escTM(r.location)} · ${escTM(r.notes)}${m === PAYROLL_UNKNOWN_MONTH ? ` <button class="btn btn-outline btn-sm" data-i="${escTM(r.id)}" onclick="event.stopPropagation();payrollFixDate(this.dataset.i)">改日期</button>` : ''}</div>${ro ? payrollDetailHtml(r.source || 'declare', r.source_id || r.id, r) : ''}`; }).join('')}</div>` : ''}
         </div>`;
       }).join('')}
     </div>`).join('');
+}
+// 「未知月份」里的记录：手动补日期 + 开始时间，结束时间按时长推出来
+async function payrollFixDate(id) {
+  const r = (payrollPubRecords || []).find(x => x.id === id);
+  if (!r) return;
+  const def = (r._fbDate || '').slice(0, 10);
+  const d = prompt('请输入正确的日期（格式 2026-11-29，年份 2000–2099）', def);
+  if (d == null) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.trim()) || !dateYearOk(d.trim())) { alert('日期不合法，请按 2026-11-29 的格式填写'); return; }
+  const t = prompt('开始时间（格式 13:00）', (String(r.start_time).match(/(\d{1,2}:\d{2})\s*$/) || [])[1] || '13:00');
+  if (t == null) return;
+  const tm = t.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!tm || +tm[1] > 23 || +tm[2] > 59) { alert('时间不合法，请按 13:00 的格式填写'); return; }
+  const [y, mo, da] = d.trim().split('-');
+  const p2 = n => String(n).padStart(2, '0');
+  const sm = +tm[1] * 60 + +tm[2], em = sm + Math.round((parseFloat(r.duration) || 0) * 60);
+  const patch = {
+    start_time: `${y}年${mo}月${da}日 ${p2(tm[1])}:${tm[2]}`,
+    end_time: `${y}年${mo}月${da}日 ${p2(Math.floor(em / 60) % 24)}:${p2(em % 60)}`,
+    updated_at: new Date().toISOString()
+  };
+  try {
+    await sb(`/rest/v1/work_records?id=eq.${encodeURIComponent(id)}`, 'PATCH', patch);
+    Object.assign(r, patch);
+    payrollRenderPublishedBody();
+  } catch (e) { alert('保存失败：' + e.message); }
 }
 function payrollPubRowClick(el) {
   const t = el.dataset.t || 'declare', id = el.dataset.i;

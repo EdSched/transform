@@ -2440,3 +2440,27 @@ function copyTextToast(text, label) {
   }
   return Promise.resolve(done(fallback()));
 }
+
+// ── 日期输入校验：年份只允许 2000–2099（浏览器的 date 控件可以敲出 6 位年份，如 20206-11-29）──
+const DATE_YEAR_MIN = 2000, DATE_YEAR_MAX = 2099;
+// 「2026-11-29」「2026-11-29T13:00」「2026年11月29日 13:00」都认；空串算合法（由调用处决定能不能为空）
+function dateYearOk(s) {
+  s = String(s == null ? '' : s).trim();
+  if (!s) return true;
+  const m = s.match(/^(\d+)[-年]/);
+  if (!m) return false;
+  const y = +m[1];
+  return m[1].length === 4 && y >= DATE_YEAR_MIN && y <= DATE_YEAR_MAX && !isNaN(new Date(s.replace(/年|月/g, '-').replace(/日.*/, '').replace(/-$/, '')));
+}
+// 给页面上所有 date / datetime-local 输入补上 min / max（含之后动态生成的）
+function applyDateLimits(root) {
+  (root || document).querySelectorAll('input[type="date"],input[type="datetime-local"]').forEach(el => {
+    const dt = el.type === 'datetime-local';
+    if (!el.min) el.min = DATE_YEAR_MIN + (dt ? '-01-01T00:00' : '-01-01');
+    if (!el.max) el.max = DATE_YEAR_MAX + (dt ? '-12-31T23:59' : '-12-31');
+  });
+}
+if (typeof document !== 'undefined') {
+  const _adlGo = () => { applyDateLimits(); let t = 0; new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => applyDateLimits(), 100); }).observe(document.body, { childList: true, subtree: true }); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _adlGo); else _adlGo();
+}

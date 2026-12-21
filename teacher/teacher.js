@@ -1172,6 +1172,7 @@ async function saveBookingRecord(id) {
   // 实际时间：从记录表单里取，没填则 fallback 到 confirmBooking 时填的 actual_time，再 fallback 到 slot_date
   const timeInput = document.getElementById(`actual_time_rec_${id}`)?.value || '';
   const actual_time = timeInput || booking?.actual_time || booking?.slot_date || '';
+  if (!dateYearOk(actual_time)) { alert('实际面谈时间的年份不合法（只能是 2000–2099 年的 4 位年份），请检查后再保存'); return; }
   try {
     const patch = { daily_record: record, actual_duration, actual_time, status: 'completed' };
     // 第一次填好记录的日期：面谈工资按它算月份；已有就不改
@@ -1255,6 +1256,7 @@ async function confirmBookingTeacher(id) {
   const d = document.getElementById('actual_date_' + id)?.value || '';
   const t = document.getElementById('actual_time_' + id)?.value || '';
   const actualTime = d && t ? `${d}T${t}` : d || '';
+  if (!dateYearOk(actualTime)) { alert('面谈日期的年份不合法（只能是 2000–2099 年的 4 位年份），请检查后再保存'); return; }
   // 没有绑定学生的预约（新同学 / 名字写法不一致）：确认前先认领——挂到已有学生，或当场建档发查询码
   const _bk = cachedTeacherBookings.find(x => x.id === id);
   if (_bk && !_bk.student_id && _bk.type !== 'vip') {
